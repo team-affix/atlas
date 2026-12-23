@@ -1,5 +1,6 @@
 #include <CLI/CLI.hpp>
 #include <limits>
+#include <optional>
 #include <vector>
 #include "value_objects/pud_module_id.hpp"
 #include "infrastructure/basic_command_handler.hpp"
@@ -637,7 +638,7 @@ int main(int argc, char** argv) {
         std::string goals_str;
         size_t budget                 = 1000;
         uint32_t seed                 = 0;
-        double exploration_constant   = 15;
+        std::optional<double> exploration_constant;
         double grant_k = dbuct_pns_gallium_runtime::k_default_grant_k;
         size_t sim_progress_interval  = 1000;
     } dbuct_pns_gallium_opts;
@@ -651,7 +652,8 @@ int main(int argc, char** argv) {
     dbuct_pns_gallium_sub->add_option("--budget", dbuct_pns_gallium_opts.budget,
                           "New path nodes one episode may make before it stops as exhausted");
     dbuct_pns_gallium_sub->add_option("--seed", dbuct_pns_gallium_opts.seed, "RNG seed");
-    dbuct_pns_gallium_sub->add_option("--exploration-constant", dbuct_pns_gallium_opts.exploration_constant, "MCTS exploration constant");
+    dbuct_pns_gallium_sub->add_option("--exploration-constant", dbuct_pns_gallium_opts.exploration_constant,
+                          "MCTS exploration constant (default: the budget, one episode's progress)");
     dbuct_pns_gallium_sub->add_option("--grant-k", dbuct_pns_gallium_opts.grant_k,
                           "DBUCT visit-proportional grant k (grant = 1 + k * visits; larger camps longer)");
     dbuct_pns_gallium_sub->add_option("--sim-progress-interval", dbuct_pns_gallium_opts.sim_progress_interval,
@@ -659,7 +661,9 @@ int main(int argc, char** argv) {
     dbuct_pns_gallium_sub->callback([&]() {
         dbuct_pns_gallium_command_handler h(dbuct_pns_gallium_opts.file, dbuct_pns_gallium_opts.goals_str,
                                             dbuct_pns_gallium_opts.budget, dbuct_pns_gallium_opts.seed,
-                                            dbuct_pns_gallium_opts.exploration_constant,
+                                            dbuct_pns_gallium_opts.exploration_constant.has_value()
+                                                ? dbuct_pns_gallium_opts.exploration_constant.value()
+                                                : static_cast<double>(dbuct_pns_gallium_opts.budget),
                                             dbuct_pns_gallium_opts.grant_k,
                                             dbuct_pns_gallium_opts.sim_progress_interval);
         h();

@@ -137,6 +137,16 @@ by where the episode ended, not by the learned nogood.
   drops every resolution that is a lineage ancestor of another. On a linear recursive chain such as
   `p(suc(X)) :- p(X)`, each step is an ancestor of the next, so the lemma stays at size 1 however long the chain grows.
   Ridge makes the same choice for decisions: it counts every decision in the sim, not the decision lemma.
+- **No credit for a general nogood.** The conflict reward is the depth the episode ended at, not the depth of the
+  point it jumps back to. A general nogood's benefit is already used: the store prunes its subtree in every later
+  episode, wherever DBUCT goes, so crediting it in the reward as well would count it twice. The reward prices what an
+  episode cost.
+
+**Exploration constant.** Gallium's default exploration constant is its budget k. Rewards are minus path depths, and
+their scale keeps changing as the tree deepens, but one episode deepens a branch by at most k, so differences in value
+between siblings come in units of about k. With c = k, one episode's progress is the exchange rate between exploiting
+and exploring, and it doesn't drift. Normalizing rewards by the largest depth seen would instead shrink the differences
+between siblings over time, making the search more exploratory the longer it runs.
 
 ## Resolution budget, exhaustion and refutation
 

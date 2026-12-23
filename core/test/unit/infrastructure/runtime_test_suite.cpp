@@ -60,9 +60,6 @@
 inline constexpr size_t kMaxResolutions = 32;
 inline constexpr uint32_t kSeed = 41;
 inline constexpr double kRidgeExplorationConstant = 1.414;
-// Gallium's rewards count path depth, whole numbers rather than values in [0, 1], so its exploration constant is sized
-// to match: the CLI default.
-inline constexpr double kGalliumExplorationConstant = 15;
 inline constexpr size_t kRidgeFgtCapacity = 10000;
 inline constexpr double kQuellWorkDecayK = 0.2;
 inline constexpr double kQuellWorkDecayJ = 10.0;
@@ -395,7 +392,9 @@ runtime_ref& make_runtime_session(
                 initial_frame_offset,
                 max_resolutions,
                 seed,
-                kGalliumExplorationConstant,
+                // Gallium's rewards are minus path depths, and one episode deepens a branch by at most its budget, so
+                // its exploration constant is the budget, as in the CLI default.
+                static_cast<double>(max_resolutions),
                 dbuct_pns_gallium_runtime::k_default_grant_k);
             holder.ref.emplace(runtime_ref::variant_t{&*holder.dbuct_pns_gallium});
             return *holder.ref;

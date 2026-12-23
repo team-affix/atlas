@@ -53,7 +53,7 @@ The first prefix-nogood solver: oldest goal first, failed path prefixes as nogoo
 and a per-episode budget on new path nodes (`--budget`). See [prefix-nogood-solvers.md](prefix-nogood-solvers.md).
 
 **Reward:** on a conflict or an exhausted budget, `-(depth of the path the episode ended on)`, unit propagations
-included; on a solution, `0`.
+included; on a solution, `0`. `--exploration-constant` defaults to `--budget`.
 
 ## Genius *(ridge + horizon)*
 
