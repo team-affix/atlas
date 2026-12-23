@@ -120,7 +120,7 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
     , episode_runner_(frontier_budget_, solution_detector_, frontier_budget_, unit_goals_, get_unit_resolution_,
                       path_advancer_, turn_taker_, path_cursor_, node_recorder_, mhu_, clash_recording_router_,
                       conflict_goal_recorder_, unit_goal_detector_, unit_goals_, resolver_)
-    , reward_(turn_records_, decision_counter_)
+    , reward_(path_cursor_)
     , retractor_(dbuct_.delta, dbuct_.terminator, dbuct_.frame_stack, dbuct_.value_stack_controller,
                  solver_frame_depth_tracker_, hub_)
     , solver_(initial_goals_activator_, episode_runner_, path_decisions_collector_, conflict_goal_recorder_,

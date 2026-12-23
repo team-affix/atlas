@@ -121,16 +121,18 @@ jump-target decision.
 
 If C becomes empty, the goal set is refuted.
 
-**DBUCT reward.** The reward is based on the length of the learned nogood (the number of decisions in the prefix), not
-the depth at which the conflict appeared. Shorter nogoods get higher reward. A conflict can surface deep in the tree
-and still be blamed on a decision near the root. The resulting short nogood cuts off far more of the search space than
-the conflict's depth suggests. This matters more now that the policy that chooses a goal picks the oldest goal: a goal
-about to fail may wait behind older goals, so its conflict surfaces later and deeper than it would have under
-conjunctive fairness. Its nogood still blames the early decision, so a reward based on nogood length credits the right
-place. Conflict analysis already produces this length, so the reward costs nothing extra.
+**DBUCT reward.** The reward measures how long the episode took to reach its termination: minus the depth of the path
+it ended on, unit propagations included. A solution earns 0. A conflict and an exhausted budget are scored the same way,
+by where the episode ended, not by the learned nogood.
 
-Gallium's reward is −(decisions in the learned nogood's prefix) for a conflict and 0 for a solution.
-**(unconfirmed)** It is −(decisions on the path) when the budget runs out.
+- **Not the nogood's length.** Finding a cheap nogood down a path is no sign that the next nogood down that path will
+  also be cheap. These search spaces are irregular, so the length of one nogood says little about a branch.
+- **Unit propagations count.** The older solvers capped every sim at `max_resolutions` from the root, and learned every
+  capped sim's decisions as a nogood. So no episode grew past the cap, and the number of decisions was a fair stand-in
+  for an episode's length. A PNS solver has neither rule, so a branch can end in an endless chain of unit propagations:
+  the search reaches it after a few decisions, and every visit walks the whole interned chain again before adding k new
+  nodes. Counting only decisions gave that branch the same small penalty on every visit. Counting every resolution
+  makes its penalty grow with its length, so DBUCT visits it less often as it grows.
 
 ## Resolution budget, exhaustion and refutation
 

@@ -52,8 +52,8 @@ Same ridge reward (`-decision_count`) as `ridge`. Dual **chooser**, not dual rew
 The first prefix-nogood solver: oldest goal first, failed path prefixes as nogoods, backjumping through conflict sets,
 and a per-episode budget on new path nodes (`--budget`). See [prefix-nogood-solvers.md](prefix-nogood-solvers.md).
 
-**Reward:** on a conflict, `-(decisions in the learned nogood's prefix)`; on a solution, `0`; on exhaustion,
-`-(decisions on the path)`.
+**Reward:** on a conflict or an exhausted budget, `-(depth of the path the episode ended on)`, unit propagations
+included; on a solution, `0`.
 
 ## Genius *(ridge + horizon)*
 

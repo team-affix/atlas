@@ -96,7 +96,7 @@
 #include "infrastructure/dbuct_pns_rule_chooser.hpp"
 
 // Composition root of Gallium, the first prefix-nogood solver: the oldest goal takes each turn, DBUCT chooses its
-// option, failed path prefixes are learned as nogoods, and a shorter nogood earns DBUCT a higher reward.
+// option, failed path prefixes are learned as nogoods, and an episode that ends on a shorter path earns DBUCT more.
 struct dbuct_pns_gallium_manifest {
     using shared_bind_map_t          = pns_bind_map<globalizer>;
     using local_bind_map_t           = dbuct_bind_map<globalizer>;
@@ -221,7 +221,7 @@ struct dbuct_pns_gallium_manifest {
                                                  pns_path_cursor, node_recorder_t, mhu_t,
                                                  clash_recording_router_t, conflict_goal_recorder_t,
                                                  unit_goal_detector_t, unit_goals_t, resolver_t>;
-    using reward_t          = dbuct_pns_gallium_reward<pns_turn_records, pns_decision_counter>;
+    using reward_t          = dbuct_pns_gallium_reward<pns_path_cursor>;
     using retractor_t       = dbuct_pns_retractor<typename dbuct_t::delta_t, typename dbuct_t::terminator_t,
                                                   typename dbuct_t::frame_stack_t,
                                                   typename dbuct_t::value_stack_controller_t,

@@ -60,7 +60,7 @@
 inline constexpr size_t kMaxResolutions = 32;
 inline constexpr uint32_t kSeed = 41;
 inline constexpr double kRidgeExplorationConstant = 1.414;
-// Gallium's rewards count decisions, whole numbers rather than values in [0, 1], so its exploration constant is sized
+// Gallium's rewards count path depth, whole numbers rather than values in [0, 1], so its exploration constant is sized
 // to match: the CLI default.
 inline constexpr double kGalliumExplorationConstant = 15;
 inline constexpr size_t kRidgeFgtCapacity = 10000;
