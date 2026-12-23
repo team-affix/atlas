@@ -1,0 +1,154 @@
+# Prefix-nogood solvers (PNS)
+
+**Status:** design. `dbuct-pns-gallium` is the first member of the family.
+
+PNS is a class of sim-based solvers. Each member is a `<name>_manifest` + `<name>_runtime` and a CLI subcommand, like
+the other sim solvers. Shared infrastructure uses the `pns_` prefix. Glue to DBUCT uses `dbuct_pns_`. Gallium's own
+parts use `dbuct_pns_gallium_`.
+
+Passages marked **(unconfirmed)** are my inferences and wait for review.
+
+## Why
+
+Earlier solvers had conjunctive fairness: at each step the solver chooses which goal to resolve, and that choice can
+differ between episodes on the same path. This is what degraded them, so PNS removes it. Since a nogood's decisions
+could come up in any order, each nogood was a set tracked with two watched resolutions. The store gains one nogood per
+episode, so each episode had to track more of these sets than the last, and episodes kept getting more expensive the
+longer the solver ran.
+
+PNS uses no watched resolutions. The policy that chooses a goal always picks the oldest goal, which fixes the order on
+every path, and nogoods are stored as failed path prefixes.
+
+## Terms
+
+- **Oldest goal.** Goals are ordered by activation. Goals activated by one rule body are ordered by body index.
+- **Unit propagation.** A goal whose other candidates were eliminated by unification with the current bindings is
+  resolved immediately, as a forced resolution. That depends only on the path, so the order stays deterministic.
+- **Turn.** When no unit propagation is pending, the oldest goal is resolved. Its candidates whose child path is a
+  nogood are eliminated first. A turn with two or more options left is a **decision**. A turn left with one option
+  by nogoods is still a turn: it is never resolved early (see "Unit goals and resolution order").
+- **Path.** The sequence of resolutions, unit propagations and turns alike, each at the position where it happened.
+  Paths are hash-consed in an interning pool: each node is its parent's pointer plus one resolution, so equal paths
+  always get the same pointer. The root, the empty path, is `nullptr`.
+- **Nogood.** A failed path prefix, stored with the conflict set it was learned from. Checking whether a path has
+  already been ruled out is a constant-time hash map lookup, however large the store grows.
+- **Conflict set.** The decisions a conflict depends on.
+
+## Unit goals and resolution order
+
+A goal can become unit, with only one candidate left, in two ways, and the two are handled differently. If
+unification with the current bindings eliminated its other candidates, that depends only on the path, so resolving it
+immediately as a forced resolution keeps the order deterministic for that path. If a nogood eliminated its other
+candidates, it must not be resolved early. The nogood store changes between episodes, so a goal that was a real choice
+in one episode can look unit in the next. Letting it jump ahead would change the resolution order on that path, and
+every prefix already interned for it would stop matching. So the goal waits its turn under the oldest-goal policy and
+is still interned as a turn, just one with a single remaining option, so path keys stay identical across episodes.
+Since nogoods are keyed on the interned prefix and eliminate candidates only for the goal selected at that node, this
+case only arises for the goal whose turn it already is.
+
+In conflict analysis, a one-option turn like this is blamed through the nogoods that removed its other options. Each
+nogood therefore stores the conflict set it was learned from, and that set is added to the conflict set, not the
+nogood's whole prefix. Otherwise, every conflict that passes through such a turn would blame the entire path, and
+backjumping would stop skipping anything. Any goal left with zero candidates is a conflict immediately, whichever way
+its candidates were eliminated.
+
+## Conflict sets
+
+The goal is to find which decisions actually caused a conflict, not just to blame the whole path.
+
+- Each variable binding keeps a pointer to its reason: the resolution that made it. Bindings made before any decision
+  have a `nullptr` reason.
+- Each candidate eliminated by unification keeps a pointer to the bindings it clashed with. Each candidate eliminated
+  by a nogood keeps that nogood.
+
+Nothing is computed during search beyond storing these pointers, so the overhead is constant per binding. When a
+conflict occurs, the solver walks the pointers backward to collect the responsible decisions. This costs only the
+length of that causal chain.
+
+The walk expands every reason that is not a decision until only decisions and root bindings (`nullptr`) are left:
+
+- **Forced resolutions expand.** A unit propagation, or a turn left with one option, is not blamed itself. It expands
+  to why its goal's other candidates were eliminated, plus the resolution that created its goal. Either of those may
+  itself be forced and is expanded in turn. Each visited node is marked, so the walk stays linear in the causal chain.
+- **Candidates eliminated by a nogood** add the conflict set that nogood was learned from.
+- **Binding chains.** If unifying with a candidate's head dereferences through a chain, like X → Y → a, every binding
+  along that chain helped cause the clash, and all of their reasons go in, not just the last one.
+
+So conflict sets contain only decisions, and every backjump lands on a decision. The result is sound but not guaranteed
+minimal; finding the minimal set is NP-hard and not needed.
+
+This is intelligent backtracking for logic programs. The main reference is Bruynooghe and Pereira, "Deduction revision
+by intelligent backtracking," in J.A. Campbell (ed.), *Implementations of Prolog*, 1984. Related work includes Pereira
+and Porto's "Selective Backtracking for Logic Programs" and Bruynooghe's "Intelligent Backtracking Revisited"
+(Computational Logic: Essays in Honor of Alan Robinson, 1991).
+
+**(unconfirmed)** A clash's bindings are found by unifying the eliminated candidate's goal and head again during
+analysis, over a scratch map layered on the shared bindings, and recording every shared binding the unification
+reads. Within an episode the shared bindings only grow, so the clash still holds then. The shared bind map does not
+path-compress, so the chain X → Y → a is still there to read.
+
+## Backjumping, combined with DBUCT
+
+On a conflict, the solver computes the conflict set. Once every alternative at a decision has failed, it merges their
+conflict sets, removes that decision, and the newest remaining decision is conflict analysis's jump target.
+
+DBUCT has its own depth it wants to return to. The solver jumps to whichever of the two depths is shallower; either one
+can be the shallower. Jumping shallower than the conflict target is safe. Stopping deeper is wasted work, because
+everything below the target is already known to fail, and finding that out again means re-searching every combination
+of the decisions in between.
+
+Whichever depth wins, the solver always records the nogood from conflict analysis: the prefix up to and including the
+jump-target decision.
+
+**(unconfirmed)** The details of one conflict:
+
+1. Let x be the newest decision in the conflict set C. Record the prefix through x as a nogood, with C.
+2. If every other option at x is already a nogood, C becomes C, plus those nogoods' conflict sets, plus why x's goal
+   had no other options (its eliminated candidates and the resolution that created it), minus x. Go back to step 1.
+3. When some option at x is still open, x is the jump target: the solver returns to the point just before x.
+
+If C becomes empty, the goal set is refuted.
+
+**DBUCT reward.** The reward is based on the length of the learned nogood (the number of decisions in the prefix), not
+the depth at which the conflict appeared. Shorter nogoods get higher reward. A conflict can surface deep in the tree
+and still be blamed on a decision near the root. The resulting short nogood cuts off far more of the search space than
+the conflict's depth suggests. This matters more now that the policy that chooses a goal picks the oldest goal: a goal
+about to fail may wait behind older goals, so its conflict surfaces later and deeper than it would have under
+conjunctive fairness. Its nogood still blames the early decision, so a reward based on nogood length credits the right
+place. Conflict analysis already produces this length, so the reward costs nothing extra.
+
+Gallium's reward is −(decisions in the learned nogood's prefix) for a conflict and 0 for a solution.
+**(unconfirmed)** It is −(decisions on the path) when the budget runs out.
+
+## Resolution budget, exhaustion and refutation
+
+This differs from the existing solvers.
+
+- **The budget counts only new territory.** Each episode gets a budget of k resolutions, and only resolutions past the
+  known frontier count against it. Both kinds count: unit resolutions and turns. While an episode follows a path that
+  is already interned, its resolutions cost nothing. Once it leaves the interned tree, every resolution it makes,
+  forced or chosen, uses up the budget, and every one is interned, so the next episode can walk that stretch for free.
+- **Every episode makes progress.** An episode either finds a solution, hits a conflict, or spends its k resolutions
+  extending the interned tree. Because the tree it ends on is bigger than the one it started with, the next episode
+  can't repeat it exactly. Over repeated visits, a deep path gets pushed further each time. No per-path depth limit or
+  counter is stored.
+- **Choosing k.** k controls how far the frontier advances per episode, so it should not be small. A small k advances
+  the frontier a little at a time across many paths. That makes the search behave much like iterative deepening, with
+  DBUCT only deciding where the small steps go. It also adds overhead: every episode walks back down from the root to
+  add only a few resolutions, so building a path of depth d costs roughly d²/k. A large k, around 1,000, lets the
+  search commit to a path and get deep quickly. The cost is that DBUCT only redirects the search between episodes, so
+  a bad branch can use up to k resolutions before anything steers away from it.
+- **Exhaustion never produces a nogood.** A nogood claims there is no solution anywhere under a prefix. Running out of
+  budget only means no solution has been found yet, and one could sit just past where the episode stopped. Recording a
+  nogood there would cut it off permanently and break completeness. Exhaustion feeds only DBUCT's statistics for that
+  path.
+- **Refutation is reported only when the root is refuted.** The existing solvers report "refuted" once every path has
+  been exhausted. That is wrong: exhausting every path only means the answer is unknown so far. A PNS solver reports a
+  goal set refuted only when conflict analysis produces an empty conflict set, meaning a conflict that depends on no
+  decision at all, so every option at the root is ruled out by nogoods. Until then, it keeps running episodes, and each
+  one extends the tree.
+
+## Solutions
+
+After a solution is reported, the solver records the full solution path as a nogood whose conflict set is every
+decision on it, so the next model found is a different one. `REFUTED` then means there are no more models.
