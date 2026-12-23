@@ -47,6 +47,14 @@ Same ridge reward (`-decision_count`) as `ridge`. Dual **chooser**, not dual rew
 
 **Variants:** `phoenix`, `phoenix-fc` (fewer-candidate rollout), `dbuct-phoenix` (camping), `dbuct-phoenix-fc` (camping + fewer-candidate rollout). Camping uses `--exploration-constant` (default `15`) and `--grant-k` (default `0.1`). FC dual-chooser is policy-tree only; rollout stays fewer-candidate goals + uniform rules.
 
+## dbuct-pns-gallium
+
+The first prefix-nogood solver: oldest goal first, failed path prefixes as nogoods, backjumping through conflict sets,
+and a per-episode budget on new path nodes (`--budget`). See [prefix-nogood-solvers.md](prefix-nogood-solvers.md).
+
+**Reward:** on a conflict, `-(decisions in the learned nogood's prefix)`; on a solution, `0`; on exhaustion,
+`-(decisions on the path)`.
+
 ## Genius *(ridge + horizon)*
 
 Dual reward: horizon CGW at rule-scope nodes, ridge decision-count otherwise. See the genius manifests.
