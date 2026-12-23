@@ -133,6 +133,10 @@ by where the episode ended, not by the learned nogood.
   the search reaches it after a few decisions, and every visit walks the whole interned chain again before adding k new
   nodes. Counting only decisions gave that branch the same small penalty on every visit. Counting every resolution
   makes its penalty grow with its length, so DBUCT visits it less often as it grows.
+- **Every resolution on the path, not the resolution lemma.** A `lemma` keeps only the leaves of the proof tree: it
+  drops every resolution that is a lineage ancestor of another. On a linear recursive chain such as
+  `p(suc(X)) :- p(X)`, each step is an ancestor of the next, so the lemma stays at size 1 however long the chain grows.
+  Ridge makes the same choice for decisions: it counts every decision in the sim, not the decision lemma.
 
 ## Resolution budget, exhaustion and refutation
 
