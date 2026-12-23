@@ -17,11 +17,13 @@ TEST_F(PnsPathPoolTest, EqualPathsAreInternedToOnePointer) {
     EXPECT_EQ(pool.intern_path(pool.intern_path(nullptr, &first_rl), &second_rl), child);
 }
 
-TEST_F(PnsPathPoolTest, AnInternedNodeHoldsItsParentAndResolution) {
+TEST_F(PnsPathPoolTest, AnInternedNodeHoldsItsParentResolutionAndDepth) {
     const pns_path* parent = pool.intern_path(nullptr, &first_rl);
     const pns_path* child = pool.intern_path(parent, &second_rl);
+    EXPECT_EQ(parent->depth, 1u);
     EXPECT_EQ(child->parent, parent);
     EXPECT_EQ(child->resolution, &second_rl);
+    EXPECT_EQ(child->depth, 2u);
 }
 
 TEST_F(PnsPathPoolTest, PathsThatDifferInTheirPrefixAreDistinct) {

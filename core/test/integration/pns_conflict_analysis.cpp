@@ -13,6 +13,7 @@
 #include "infrastructure/globalizer.hpp"
 #include "infrastructure/pns_base_read_recorder.hpp"
 #include "infrastructure/pns_bind_map.hpp"
+#include "infrastructure/pns_binding_horizon.hpp"
 #include "infrastructure/pns_binding_owners.hpp"
 #include "infrastructure/pns_clash_explainer.hpp"
 #include "infrastructure/pns_conflict_set_finder.hpp"
@@ -32,10 +33,11 @@
 namespace {
 
 using shared_map_t = pns_bind_map<globalizer>;
-using recorder_t = pns_base_read_recorder<shared_map_t>;
+using horizon_t = pns_binding_horizon<shared_map_t, pns_binding_owners>;
+using recorder_t = pns_base_read_recorder<horizon_t>;
 using overlay_t = pns_overlay_bind_map<globalizer, recorder_t>;
 using unifier_t = unifier<globalizer, overlay_t>;
-using explainer_t = pns_clash_explainer<overlay_t, recorder_t, unifier_t, recorder_t>;
+using explainer_t = pns_clash_explainer<horizon_t, overlay_t, recorder_t, unifier_t, recorder_t>;
 using finder_t = pns_conflict_set_finder<pns_resolution_nodes, pns_goal_clashes, explainer_t, pns_binding_owners,
                                          pns_goal_nogood_eliminations, pns_nogood_store, pns_turn_records>;
 using alternatives_t = pns_failed_alternatives_finder<pns_turn_records, pns_path_pool, pns_nogood_store>;
@@ -53,28 +55,29 @@ struct PnsConflictAnalysisIntegrationTest : public ::testing::Test {
         resolution_nodes.record_node(&d1, decision_d);
         turns.record_turn(decision_d, pns_turn_record{.options = {&d1, &d2}, .turn_count = 2, .decision_count = 2});
 
-        clashes.add_clash(&g, pns_clash{.goal = {&p_x, 0}, .head = {&p_b, 0}});
+        clashes.add_clash(&g, pns_clash{.goal = {&p_x, 0}, .head = {&p_b, 0}, .node = decision_d});
         propagation_p = paths.intern_path(decision_d, &c2);
         resolution_nodes.record_node(&c2, propagation_p);
         shared.bind(1, {&b, 0});
         owners.record_owner(1, propagation_p);
 
-        clashes.add_clash(&h, pns_clash{.goal = {&q_y, 0}, .head = {&q_a, 0}});
+        clashes.add_clash(&h, pns_clash{.goal = {&q_y, 0}, .head = {&q_a, 0}, .node = propagation_p});
     }
 
     test_functors functors;
     globalizer globals;
     shared_map_t shared{globals};
-    recorder_t recorder{shared};
+    pns_binding_owners owners;
+    horizon_t horizon{shared, owners};
+    recorder_t recorder{horizon};
     overlay_t overlay{globals, recorder};
     unifier_t unify{globals, &overlay};
-    explainer_t explainer{overlay, recorder, unify, recorder};
+    explainer_t explainer{horizon, overlay, recorder, unify, recorder};
 
     pns_path_pool paths;
     pns_nogood_store nogoods;
     pns_turn_records turns;
     pns_resolution_nodes resolution_nodes;
-    pns_binding_owners owners;
     pns_goal_clashes clashes;
     pns_goal_nogood_eliminations nogood_eliminations;
     finder_t finder{resolution_nodes, clashes, explainer, owners, nogood_eliminations, nogoods, turns};

@@ -1,11 +1,13 @@
-// Integration: a clash is explained over the real shared bind map, read recorder, overlay and unifier, so the
-// bindings it blames are exactly the shared ones unification walks through, chains included.
+// Integration: a clash is explained over the real shared bind map, binding owners, horizon, read recorder, overlay and
+// unifier, so the bindings it blames are exactly the shared ones made up to its node that unification walks through,
+// chains included.
 
 #include <set>
 #include <gtest/gtest.h>
 #include "infrastructure/globalizer.hpp"
 #include "infrastructure/pns_base_read_recorder.hpp"
 #include "infrastructure/pns_bind_map.hpp"
+#include "infrastructure/pns_binding_horizon.hpp"
 #include "infrastructure/pns_binding_owners.hpp"
 #include "infrastructure/pns_clash_explainer.hpp"
 #include "infrastructure/pns_overlay_bind_map.hpp"
@@ -16,10 +18,11 @@
 namespace {
 
 using shared_map_t = pns_bind_map<globalizer>;
-using recorder_t = pns_base_read_recorder<shared_map_t>;
+using horizon_t = pns_binding_horizon<shared_map_t, pns_binding_owners>;
+using recorder_t = pns_base_read_recorder<horizon_t>;
 using overlay_t = pns_overlay_bind_map<globalizer, recorder_t>;
 using unifier_t = unifier<globalizer, overlay_t>;
-using explainer_t = pns_clash_explainer<overlay_t, recorder_t, unifier_t, recorder_t>;
+using explainer_t = pns_clash_explainer<horizon_t, overlay_t, recorder_t, unifier_t, recorder_t>;
 
 struct PnsClashExplainerIntegrationTest : public ::testing::Test {
     std::set<const pns_path*> blamed_owners(const pns_clash& clash) {
@@ -32,15 +35,16 @@ struct PnsClashExplainerIntegrationTest : public ::testing::Test {
     test_functors functors;
     globalizer globals;
     shared_map_t shared{globals};
-    recorder_t recorder{shared};
+    pns_binding_owners binding_owners;
+    horizon_t horizon{shared, binding_owners};
+    recorder_t recorder{horizon};
     overlay_t overlay{globals, recorder};
     unifier_t unify{globals, &overlay};
-    explainer_t explainer{overlay, recorder, unify, recorder};
-    pns_binding_owners binding_owners;
+    explainer_t explainer{horizon, overlay, recorder, unify, recorder};
 
-    pns_path first_owner{.parent = nullptr, .resolution = nullptr};
-    pns_path second_owner{.parent = &first_owner, .resolution = nullptr};
-    pns_path unrelated_owner{.parent = &second_owner, .resolution = nullptr};
+    pns_path first_owner{.parent = nullptr, .resolution = nullptr, .depth = 1};
+    pns_path second_owner{.parent = &first_owner, .resolution = nullptr, .depth = 2};
+    pns_path unrelated_owner{.parent = &second_owner, .resolution = nullptr, .depth = 3};
 
     expr x{expr::var{0}};
     expr y{expr::var{1}};
@@ -53,6 +57,8 @@ struct PnsClashExplainerIntegrationTest : public ::testing::Test {
     expr g_w{expr::functor{functors.id("g"), {&w}}};
     expr p_z_a{expr::functor{functors.id("p"), {&z, &a}}};
     expr p_b_b{expr::functor{functors.id("p"), {&b, &b}}};
+    expr p_y_x{expr::functor{functors.id("p"), {&y, &x}}};
+    expr p_a_b{expr::functor{functors.id("p"), {&a, &b}}};
 };
 
 }
@@ -65,7 +71,7 @@ TEST_F(PnsClashExplainerIntegrationTest, EveryBindingOfAChainAClashWalksThroughI
     shared.bind(3, {&b, 0});
     binding_owners.record_owner(3, &unrelated_owner);
 
-    EXPECT_EQ(blamed_owners(pns_clash{.goal = {&f_z, 0}, .head = {&f_b, 0}}),
+    EXPECT_EQ(blamed_owners(pns_clash{.goal = {&f_z, 0}, .head = {&f_b, 0}, .node = &unrelated_owner}),
               (std::set<const pns_path*>{&first_owner, &second_owner}));
 }
 
@@ -73,7 +79,7 @@ TEST_F(PnsClashExplainerIntegrationTest, AClashOfFunctorsAloneBlamesNoBinding) {
     shared.bind(3, {&b, 0});
     binding_owners.record_owner(3, &unrelated_owner);
 
-    EXPECT_TRUE(blamed_owners(pns_clash{.goal = {&f_z, 0}, .head = {&g_w, 0}}).empty());
+    EXPECT_TRUE(blamed_owners(pns_clash{.goal = {&f_z, 0}, .head = {&g_w, 0}, .node = &unrelated_owner}).empty());
 }
 
 TEST_F(PnsClashExplainerIntegrationTest, ExplainingLeavesTheSharedBindingsUnchanged) {
@@ -82,7 +88,7 @@ TEST_F(PnsClashExplainerIntegrationTest, ExplainingLeavesTheSharedBindingsUnchan
     binding_owners.record_owner(2, &first_owner);
     binding_owners.record_owner(1, &second_owner);
 
-    (void)explainer.explain(pns_clash{.goal = {&f_z, 0}, .head = {&f_b, 0}});
+    (void)explainer.explain(pns_clash{.goal = {&f_z, 0}, .head = {&f_b, 0}, .node = &unrelated_owner});
 
     ASSERT_NE(shared.find(2), nullptr);
     EXPECT_EQ(shared.find(2)->skeleton, &y);
@@ -93,11 +99,21 @@ TEST_F(PnsClashExplainerIntegrationTest, ScratchBindingsOfOneExplanationDoNotLea
     shared.bind(1, {&a, 0});
     binding_owners.record_owner(1, &second_owner);
 
-    const pns_clash binds_z_then_fails{.goal = {&p_z_a, 0}, .head = {&p_b_b, 0}};
+    const pns_clash binds_z_then_fails{.goal = {&p_z_a, 0}, .head = {&p_b_b, 0}, .node = &unrelated_owner};
     (void)explainer.explain(binds_z_then_fails);
     shared.bind(2, {&y, 0});
     binding_owners.record_owner(2, &first_owner);
 
-    EXPECT_EQ(blamed_owners(pns_clash{.goal = {&f_z, 0}, .head = {&f_b, 0}}),
+    EXPECT_EQ(blamed_owners(pns_clash{.goal = {&f_z, 0}, .head = {&f_b, 0}, .node = &unrelated_owner}),
               (std::set<const pns_path*>{&first_owner, &second_owner}));
+}
+
+TEST_F(PnsClashExplainerIntegrationTest, BindingsMadeAfterTheClashsNodeAreNotBlamed) {
+    shared.bind(0, {&a, 0});
+    binding_owners.record_owner(0, &first_owner);
+    shared.bind(1, {&b, 0});
+    binding_owners.record_owner(1, &second_owner);
+
+    EXPECT_EQ(blamed_owners(pns_clash{.goal = {&p_y_x, 0}, .head = {&p_a_b, 0}, .node = &first_owner}),
+              (std::set<const pns_path*>{&first_owner}));
 }

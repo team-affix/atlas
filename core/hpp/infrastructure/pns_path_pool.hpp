@@ -16,6 +16,8 @@ struct pns_path_pool {
 private:
     using set_t = std::unordered_set<pns_path, pns_path_hash>;
 
+    static size_t child_depth(const pns_path* parent);
+
     set_t paths_;
 };
 
