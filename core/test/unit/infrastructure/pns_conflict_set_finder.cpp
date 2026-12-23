@@ -22,6 +22,10 @@ struct MockExplainClash {
     MOCK_METHOD(std::vector<uint32_t>, explain, (const pns_clash&));
 };
 
+struct MockExplainResolution {
+    MOCK_METHOD(std::vector<uint32_t>, explain_resolution, (const pns_path*));
+};
+
 struct MockFindBindingOwner {
     MOCK_METHOD(const pns_path*, find_owner, (uint32_t), (const));
 };
@@ -75,14 +79,15 @@ struct PnsConflictSetFinderTest : public ::testing::Test {
     NiceMock<MockFindResolutionNode> resolution_nodes;
     NiceMock<MockGetClashes> clashes;
     NiceMock<MockExplainClash> explainer;
+    NiceMock<MockExplainResolution> resolution_explainer;
     NiceMock<MockFindBindingOwner> owners;
     NiceMock<MockGetNogoodEliminations> nogoods_of_goal;
     NiceMock<MockFindNogood> nogoods;
     NiceMock<MockFindTurn> turns;
     pns_conflict_set_finder<NiceMock<MockFindResolutionNode>, NiceMock<MockGetClashes>, NiceMock<MockExplainClash>,
-                            NiceMock<MockFindBindingOwner>, NiceMock<MockGetNogoodEliminations>,
-                            NiceMock<MockFindNogood>, NiceMock<MockFindTurn>>
-        finder{resolution_nodes, clashes, explainer, owners, nogoods_of_goal, nogoods, turns};
+                            NiceMock<MockExplainResolution>, NiceMock<MockFindBindingOwner>,
+                            NiceMock<MockGetNogoodEliminations>, NiceMock<MockFindNogood>, NiceMock<MockFindTurn>>
+        finder{resolution_nodes, clashes, explainer, resolution_explainer, owners, nogoods_of_goal, nogoods, turns};
 };
 
 }
@@ -132,5 +137,27 @@ TEST_F(PnsConflictSetFinderTest, AGoalReachedTwiceIsExpandedOnce) {
     ON_CALL(clashes, get_clashes(&child_goal)).WillByDefault(ReturnRef(one_clash));
     ON_CALL(owners, find_owner(5)).WillByDefault(Return(&propagation));
     EXPECT_CALL(explainer, explain(clash)).Times(1).WillRepeatedly(Return(std::vector<uint32_t>{5}));
+    EXPECT_EQ(finder.find_conflict_set(&child_goal).decisions, (std::set<const pns_path*>{&decision}));
+}
+
+TEST_F(PnsConflictSetFinderTest, ADecisionAlsoBlamesTheOwnersOfTheBindingsItsOwnUnificationRead) {
+    ON_CALL(resolution_explainer, explain_resolution(&decision)).WillByDefault(Return(std::vector<uint32_t>{7}));
+    ON_CALL(owners, find_owner(7)).WillByDefault(Return(&other_decision));
+    EXPECT_EQ(finder.find_conflict_set(&child_goal).decisions,
+              (std::set<const pns_path*>{&decision, &other_decision}));
+}
+
+TEST_F(PnsConflictSetFinderTest, APropagationBlamesTheOwnersOfTheBindingsItsOwnUnificationRead) {
+    ON_CALL(resolution_explainer, explain_resolution(&propagation)).WillByDefault(Return(std::vector<uint32_t>{7}));
+    ON_CALL(owners, find_owner(7)).WillByDefault(Return(&other_decision));
+    EXPECT_EQ(finder.find_conflict_set(&grandchild_goal).decisions,
+              (std::set<const pns_path*>{&decision, &other_decision}));
+}
+
+TEST_F(PnsConflictSetFinderTest, ANodeReachedTwiceIsExplainedOnce) {
+    ON_CALL(clashes, get_clashes(&child_goal)).WillByDefault(ReturnRef(one_clash));
+    ON_CALL(explainer, explain(clash)).WillByDefault(Return(std::vector<uint32_t>{5}));
+    ON_CALL(owners, find_owner(5)).WillByDefault(Return(&decision));
+    EXPECT_CALL(resolution_explainer, explain_resolution(&decision)).Times(1);
     EXPECT_EQ(finder.find_conflict_set(&child_goal).decisions, (std::set<const pns_path*>{&decision}));
 }

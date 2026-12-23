@@ -28,6 +28,8 @@ template<typename IPushSolverFrameDepthFrame,
          typename IPopBindingOwnersFrame,
          typename IPushResolutionNodesFrame,
          typename IPopResolutionNodesFrame,
+         typename IPushResolutionUnificationsFrame,
+         typename IPopResolutionUnificationsFrame,
          typename IPushGoalClashesFrame,
          typename IPopGoalClashesFrame,
          typename IPushGoalNogoodEliminationsFrame,
@@ -65,6 +67,8 @@ struct pns_frame_hub {
                   IPopBindingOwnersFrame& pop_binding_owners_frame,
                   IPushResolutionNodesFrame& push_resolution_nodes_frame,
                   IPopResolutionNodesFrame& pop_resolution_nodes_frame,
+                  IPushResolutionUnificationsFrame& push_resolution_unifications_frame,
+                  IPopResolutionUnificationsFrame& pop_resolution_unifications_frame,
                   IPushGoalClashesFrame& push_goal_clashes_frame,
                   IPopGoalClashesFrame& pop_goal_clashes_frame,
                   IPushGoalNogoodEliminationsFrame& push_goal_nogood_eliminations_frame,
@@ -105,6 +109,8 @@ private:
     IPopBindingOwnersFrame& pop_binding_owners_frame_;
     IPushResolutionNodesFrame& push_resolution_nodes_frame_;
     IPopResolutionNodesFrame& pop_resolution_nodes_frame_;
+    IPushResolutionUnificationsFrame& push_resolution_unifications_frame_;
+    IPopResolutionUnificationsFrame& pop_resolution_unifications_frame_;
     IPushGoalClashesFrame& push_goal_clashes_frame_;
     IPopGoalClashesFrame& pop_goal_clashes_frame_;
     IPushGoalNogoodEliminationsFrame& push_goal_nogood_eliminations_frame_;
@@ -129,6 +135,7 @@ private:
              typename IPopBindMapFrame, typename IPushMhuFrame, typename IPopMhuFrame, \
              typename IPushBindingOwnersFrame, typename IPopBindingOwnersFrame, \
              typename IPushResolutionNodesFrame, typename IPopResolutionNodesFrame, \
+             typename IPushResolutionUnificationsFrame, typename IPopResolutionUnificationsFrame, \
              typename IPushGoalClashesFrame, typename IPopGoalClashesFrame, \
              typename IPushGoalNogoodEliminationsFrame, typename IPopGoalNogoodEliminationsFrame, \
              typename IPushTurnRecordsFrame, typename IPopTurnRecordsFrame, typename IPushDecisionCountFrame, \
@@ -141,7 +148,8 @@ private:
                   IPopFrameBumpAllocatorFrame, IPushEliminationBacklogFrame, IPopEliminationBacklogFrame, \
                   IPushActiveGoalsFrame, IPopActiveGoalsFrame, IPushBindMapFrame, IPopBindMapFrame, IPushMhuFrame, \
                   IPopMhuFrame, IPushBindingOwnersFrame, IPopBindingOwnersFrame, IPushResolutionNodesFrame, \
-                  IPopResolutionNodesFrame, IPushGoalClashesFrame, IPopGoalClashesFrame, \
+                  IPopResolutionNodesFrame, IPushResolutionUnificationsFrame, IPopResolutionUnificationsFrame, \
+                  IPushGoalClashesFrame, IPopGoalClashesFrame, \
                   IPushGoalNogoodEliminationsFrame, IPopGoalNogoodEliminationsFrame, IPushTurnRecordsFrame, \
                   IPopTurnRecordsFrame, IPushDecisionCountFrame, IPopDecisionCountFrame, IPushPathFrame, \
                   IPopPathFrame>
@@ -173,6 +181,8 @@ PNS_FRAME_HUB::pns_frame_hub(IPushSolverFrameDepthFrame& push_solver_frame_depth
                              IPopBindingOwnersFrame& pop_binding_owners_frame,
                              IPushResolutionNodesFrame& push_resolution_nodes_frame,
                              IPopResolutionNodesFrame& pop_resolution_nodes_frame,
+                             IPushResolutionUnificationsFrame& push_resolution_unifications_frame,
+                             IPopResolutionUnificationsFrame& pop_resolution_unifications_frame,
                              IPushGoalClashesFrame& push_goal_clashes_frame,
                              IPopGoalClashesFrame& pop_goal_clashes_frame,
                              IPushGoalNogoodEliminationsFrame& push_goal_nogood_eliminations_frame,
@@ -209,6 +219,8 @@ PNS_FRAME_HUB::pns_frame_hub(IPushSolverFrameDepthFrame& push_solver_frame_depth
     , pop_binding_owners_frame_(pop_binding_owners_frame)
     , push_resolution_nodes_frame_(push_resolution_nodes_frame)
     , pop_resolution_nodes_frame_(pop_resolution_nodes_frame)
+    , push_resolution_unifications_frame_(push_resolution_unifications_frame)
+    , pop_resolution_unifications_frame_(pop_resolution_unifications_frame)
     , push_goal_clashes_frame_(push_goal_clashes_frame)
     , pop_goal_clashes_frame_(pop_goal_clashes_frame)
     , push_goal_nogood_eliminations_frame_(push_goal_nogood_eliminations_frame)
@@ -235,6 +247,7 @@ void PNS_FRAME_HUB::push_frame() {
     push_mhu_frame_.push_frame();
     push_binding_owners_frame_.push_frame();
     push_resolution_nodes_frame_.push_frame();
+    push_resolution_unifications_frame_.push_frame();
     push_goal_clashes_frame_.push_frame();
     push_goal_nogood_eliminations_frame_.push_frame();
     push_turn_records_frame_.push_frame();
@@ -249,6 +262,7 @@ void PNS_FRAME_HUB::pop_frame() {
     pop_turn_records_frame_.pop_frame();
     pop_goal_nogood_eliminations_frame_.pop_frame();
     pop_goal_clashes_frame_.pop_frame();
+    pop_resolution_unifications_frame_.pop_frame();
     pop_resolution_nodes_frame_.pop_frame();
     pop_binding_owners_frame_.pop_frame();
     pop_mhu_frame_.pop_frame();

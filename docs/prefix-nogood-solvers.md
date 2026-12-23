@@ -87,6 +87,18 @@ analysis, over a scratch map layered on the shared bindings, and recording every
 reads. Within an episode the shared bindings only grow, so the clash still holds then. The shared bind map does not
 path-compress, so the chain X → Y → a is still there to read.
 
+**(unconfirmed)** Two details keep that re-unification sound:
+
+- **Horizon.** Each clash records the path node it happened at, and each path node records its depth. When a clash is
+  explained again, any shared binding whose owner is deeper than the clash's node is hidden. That binding was made
+  after the clash, so it is not one of the clash's causes. Owners and clash nodes are always on the current path, so
+  comparing depths is an ancestry check.
+- **A resolution's own reads.** Unification commits a binding already dereferenced: a decision on `d(X)` with head
+  `d(Z)` binds Z straight to X's value `a`. Blaming Z's owner alone would lose the decision that bound X. So every path
+  node the walk visits, decision or not, also has its own unification explained again. Its goal and head are
+  re-unified over the bindings made before the node, and the owners of every shared binding that unification read are
+  added to the walk. Each resolution records its goal and head (`pns_resolution_unifications`) so this can be done.
+
 ## Backjumping, combined with DBUCT
 
 On a conflict, the solver computes the conflict set. Once every alternative at a decision has failed, it merges their

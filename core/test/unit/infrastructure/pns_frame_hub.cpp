@@ -23,7 +23,8 @@ using hub_t = pns_frame_hub<StrictMock<MockFrame>, StrictMock<MockFrame>, Strict
                             StrictMock<MockFrame>, StrictMock<MockFrame>, StrictMock<MockFrame>,
                             StrictMock<MockFrame>, StrictMock<MockFrame>, StrictMock<MockFrame>,
                             StrictMock<MockFrame>, StrictMock<MockFrame>, StrictMock<MockFrame>,
-                            StrictMock<MockFrame>, StrictMock<MockFrame>, StrictMock<MockFrame>>;
+                            StrictMock<MockFrame>, StrictMock<MockFrame>, StrictMock<MockFrame>,
+                            StrictMock<MockFrame>, StrictMock<MockFrame>>;
 
 struct PnsFrameHubTest : public ::testing::Test {
     StrictMock<MockFrame> solver_frame_depth;
@@ -39,6 +40,7 @@ struct PnsFrameHubTest : public ::testing::Test {
     StrictMock<MockFrame> mhu;
     StrictMock<MockFrame> binding_owners;
     StrictMock<MockFrame> resolution_nodes;
+    StrictMock<MockFrame> resolution_unifications;
     StrictMock<MockFrame> goal_clashes;
     StrictMock<MockFrame> goal_nogood_eliminations;
     StrictMock<MockFrame> turn_records;
@@ -48,9 +50,9 @@ struct PnsFrameHubTest : public ::testing::Test {
               goal_candidate_rules, chosen_goal_candidates, chosen_goal_candidates, unit_goals, unit_goals,
               candidate_frame_offsets, candidate_frame_offsets, frame_bump_allocator, frame_bump_allocator,
               elimination_backlog, elimination_backlog, active_goals, active_goals, bind_map, bind_map, mhu, mhu,
-              binding_owners, binding_owners, resolution_nodes, resolution_nodes, goal_clashes, goal_clashes,
-              goal_nogood_eliminations, goal_nogood_eliminations, turn_records, turn_records, decision_count,
-              decision_count, path, path};
+              binding_owners, binding_owners, resolution_nodes, resolution_nodes, resolution_unifications,
+              resolution_unifications, goal_clashes, goal_clashes, goal_nogood_eliminations, goal_nogood_eliminations,
+              turn_records, turn_records, decision_count, decision_count, path, path};
 };
 
 }
@@ -70,6 +72,7 @@ TEST_F(PnsFrameHubTest, PushingAFramePushesEveryStoreInOrder) {
     EXPECT_CALL(mhu, push_frame());
     EXPECT_CALL(binding_owners, push_frame());
     EXPECT_CALL(resolution_nodes, push_frame());
+    EXPECT_CALL(resolution_unifications, push_frame());
     EXPECT_CALL(goal_clashes, push_frame());
     EXPECT_CALL(goal_nogood_eliminations, push_frame());
     EXPECT_CALL(turn_records, push_frame());
@@ -85,6 +88,7 @@ TEST_F(PnsFrameHubTest, PoppingAFramePopsEveryStoreInTheReverseOrder) {
     EXPECT_CALL(turn_records, pop_frame());
     EXPECT_CALL(goal_nogood_eliminations, pop_frame());
     EXPECT_CALL(goal_clashes, pop_frame());
+    EXPECT_CALL(resolution_unifications, pop_frame());
     EXPECT_CALL(resolution_nodes, pop_frame());
     EXPECT_CALL(binding_owners, pop_frame());
     EXPECT_CALL(mhu, pop_frame());
