@@ -22,6 +22,8 @@ template<typename IPushSolverFrameDepthFrame,
          typename IPopActiveGoalsFrame,
          typename IPushBindMapFrame,
          typename IPopBindMapFrame,
+         typename IPushBindingLogFrame,
+         typename IPopBindingLogFrame,
          typename IPushMhuFrame,
          typename IPopMhuFrame,
          typename IPushBindingOwnersFrame,
@@ -61,6 +63,8 @@ struct pns_frame_hub {
                   IPopActiveGoalsFrame& pop_active_goals_frame,
                   IPushBindMapFrame& push_bind_map_frame,
                   IPopBindMapFrame& pop_bind_map_frame,
+                  IPushBindingLogFrame& push_binding_log_frame,
+                  IPopBindingLogFrame& pop_binding_log_frame,
                   IPushMhuFrame& push_mhu_frame,
                   IPopMhuFrame& pop_mhu_frame,
                   IPushBindingOwnersFrame& push_binding_owners_frame,
@@ -103,6 +107,8 @@ private:
     IPopActiveGoalsFrame& pop_active_goals_frame_;
     IPushBindMapFrame& push_bind_map_frame_;
     IPopBindMapFrame& pop_bind_map_frame_;
+    IPushBindingLogFrame& push_binding_log_frame_;
+    IPopBindingLogFrame& pop_binding_log_frame_;
     IPushMhuFrame& push_mhu_frame_;
     IPopMhuFrame& pop_mhu_frame_;
     IPushBindingOwnersFrame& push_binding_owners_frame_;
@@ -132,7 +138,8 @@ private:
              typename IPushFrameBumpAllocatorFrame, typename IPopFrameBumpAllocatorFrame, \
              typename IPushEliminationBacklogFrame, typename IPopEliminationBacklogFrame, \
              typename IPushActiveGoalsFrame, typename IPopActiveGoalsFrame, typename IPushBindMapFrame, \
-             typename IPopBindMapFrame, typename IPushMhuFrame, typename IPopMhuFrame, \
+             typename IPopBindMapFrame, typename IPushBindingLogFrame, typename IPopBindingLogFrame, \
+             typename IPushMhuFrame, typename IPopMhuFrame, \
              typename IPushBindingOwnersFrame, typename IPopBindingOwnersFrame, \
              typename IPushResolutionNodesFrame, typename IPopResolutionNodesFrame, \
              typename IPushResolutionUnificationsFrame, typename IPopResolutionUnificationsFrame, \
@@ -146,10 +153,11 @@ private:
                   IPopChosenGoalCandidatesFrame, IPushUnitGoalsFrame, IPopUnitGoalsFrame, \
                   IPushCandidateFrameOffsetsFrame, IPopCandidateFrameOffsetsFrame, IPushFrameBumpAllocatorFrame, \
                   IPopFrameBumpAllocatorFrame, IPushEliminationBacklogFrame, IPopEliminationBacklogFrame, \
-                  IPushActiveGoalsFrame, IPopActiveGoalsFrame, IPushBindMapFrame, IPopBindMapFrame, IPushMhuFrame, \
-                  IPopMhuFrame, IPushBindingOwnersFrame, IPopBindingOwnersFrame, IPushResolutionNodesFrame, \
-                  IPopResolutionNodesFrame, IPushResolutionUnificationsFrame, IPopResolutionUnificationsFrame, \
-                  IPushGoalClashesFrame, IPopGoalClashesFrame, \
+                  IPushActiveGoalsFrame, IPopActiveGoalsFrame, IPushBindMapFrame, IPopBindMapFrame, \
+                  IPushBindingLogFrame, IPopBindingLogFrame, IPushMhuFrame, IPopMhuFrame, IPushBindingOwnersFrame, \
+                  IPopBindingOwnersFrame, IPushResolutionNodesFrame, IPopResolutionNodesFrame, \
+                  IPushResolutionUnificationsFrame, IPopResolutionUnificationsFrame, IPushGoalClashesFrame, \
+                  IPopGoalClashesFrame, \
                   IPushGoalNogoodEliminationsFrame, IPopGoalNogoodEliminationsFrame, IPushTurnRecordsFrame, \
                   IPopTurnRecordsFrame, IPushDecisionCountFrame, IPopDecisionCountFrame, IPushPathFrame, \
                   IPopPathFrame>
@@ -175,6 +183,8 @@ PNS_FRAME_HUB::pns_frame_hub(IPushSolverFrameDepthFrame& push_solver_frame_depth
                              IPopActiveGoalsFrame& pop_active_goals_frame,
                              IPushBindMapFrame& push_bind_map_frame,
                              IPopBindMapFrame& pop_bind_map_frame,
+                             IPushBindingLogFrame& push_binding_log_frame,
+                             IPopBindingLogFrame& pop_binding_log_frame,
                              IPushMhuFrame& push_mhu_frame,
                              IPopMhuFrame& pop_mhu_frame,
                              IPushBindingOwnersFrame& push_binding_owners_frame,
@@ -213,6 +223,8 @@ PNS_FRAME_HUB::pns_frame_hub(IPushSolverFrameDepthFrame& push_solver_frame_depth
     , pop_active_goals_frame_(pop_active_goals_frame)
     , push_bind_map_frame_(push_bind_map_frame)
     , pop_bind_map_frame_(pop_bind_map_frame)
+    , push_binding_log_frame_(push_binding_log_frame)
+    , pop_binding_log_frame_(pop_binding_log_frame)
     , push_mhu_frame_(push_mhu_frame)
     , pop_mhu_frame_(pop_mhu_frame)
     , push_binding_owners_frame_(push_binding_owners_frame)
@@ -244,6 +256,7 @@ void PNS_FRAME_HUB::push_frame() {
     push_elimination_backlog_frame_.push_frame();
     push_active_goals_frame_.push_frame();
     push_bind_map_frame_.push_frame();
+    push_binding_log_frame_.push_frame();
     push_mhu_frame_.push_frame();
     push_binding_owners_frame_.push_frame();
     push_resolution_nodes_frame_.push_frame();
@@ -266,6 +279,7 @@ void PNS_FRAME_HUB::pop_frame() {
     pop_resolution_nodes_frame_.pop_frame();
     pop_binding_owners_frame_.pop_frame();
     pop_mhu_frame_.pop_frame();
+    pop_binding_log_frame_.pop_frame();
     pop_bind_map_frame_.pop_frame();
     pop_active_goals_frame_.pop_frame();
     pop_elimination_backlog_frame_.pop_frame();

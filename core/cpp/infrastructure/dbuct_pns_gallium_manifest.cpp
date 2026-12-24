@@ -10,6 +10,8 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
     double grant_k)
     : globalizer_()
     , shared_bind_map_(globalizer_)
+    , binding_log_(globalizer_)
+    , shared_binder_(binding_log_, shared_bind_map_)
     , local_bind_map_factory_(globalizer_)
     , local_bind_map_pool_()
     , unifier_factory_(globalizer_)
@@ -43,7 +45,7 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
     , shared_representatives_(goal_exprs_, representative_collector_)
     , shared_degree_finder_(shared_representatives_, shared_representatives_)
     , tracking_active_goals_(active_goals_, shared_representatives_, shared_representatives_, active_goals_)
-    , owner_recording_binder_(path_cursor_, binding_owners_, shared_bind_map_)
+    , owner_recording_binder_(path_cursor_, binding_owners_, shared_binder_)
     , tracking_binder_(owner_recording_binder_, shared_representatives_)
     , mhu_(tracking_binder_, shared_bind_map_, lineage_pool_, expr_pool_, globalizer_,
            local_bind_map_pool_, local_bind_map_pool_, local_bind_map_pool_,
@@ -58,6 +60,7 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
            elimination_backlog_, elimination_backlog_,
            active_goals_, active_goals_,
            shared_bind_map_, shared_bind_map_,
+           binding_log_, binding_log_,
            mhu_, mhu_,
            binding_owners_, binding_owners_,
            resolution_nodes_, resolution_nodes_,
@@ -107,7 +110,7 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
     , initial_goals_activator_(initial_goals, initial_goal_activator_, make_initial_goal_lineage_,
                                goal_candidates_activator_)
     , resolver_(goal_deactivator_, subgoals_activator_, goal_candidates_deactivator_, chosen_goal_candidates_)
-    , binding_horizon_(shared_bind_map_, binding_owners_)
+    , binding_horizon_(binding_log_, binding_owners_)
     , base_read_recorder_(binding_horizon_)
     , overlay_bind_map_(globalizer_, base_read_recorder_)
     , explaining_unifier_(globalizer_, &overlay_bind_map_)

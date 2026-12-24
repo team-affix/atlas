@@ -1,5 +1,5 @@
-#ifndef PNS_BIND_MAP_HPP
-#define PNS_BIND_MAP_HPP
+#ifndef PNS_BINDING_LOG_HPP
+#define PNS_BINDING_LOG_HPP
 
 #include <cstdint>
 #include <deque>
@@ -10,13 +10,13 @@
 #include "value_objects/framed_expr.hpp"
 #include "debug_assert.hpp"
 
-// The shared bindings of an episode. whnf never rewrites a binding, so a chain like X -> Y -> a stays readable one
-// binding at a time through find. Popping a frame removes the bindings made since it was pushed.
+// The shared bindings of an episode exactly as they were made, for conflict analysis: a chain like X -> Y -> a stays
+// readable one binding at a time through find, so each link's owner can be blamed. Nothing here resolves a variable;
+// lookups during search go through a separate map. Popping a frame removes the bindings made since it was pushed.
 template<typename IGlobalize>
-struct pns_bind_map {
-    pns_bind_map(IGlobalize& globalizer);
-    void bind(uint32_t global_key, framed_expr value);
-    framed_expr whnf(framed_expr fe) const;
+struct pns_binding_log {
+    pns_binding_log(IGlobalize& globalizer);
+    void record_binding(uint32_t global_key, framed_expr value);
     const framed_expr* find(uint32_t global_key) const;
 
     void push_frame();
@@ -34,17 +34,17 @@ private:
     std::stack<frame> frame_stack_;
 };
 
-#define PNS_BIND_MAP_TEMPLATE template<typename IGlobalize>
-#define PNS_BIND_MAP          pns_bind_map<IGlobalize>
+#define PNS_BINDING_LOG_TEMPLATE template<typename IGlobalize>
+#define PNS_BINDING_LOG          pns_binding_log<IGlobalize>
 
-PNS_BIND_MAP_TEMPLATE
-PNS_BIND_MAP::pns_bind_map(IGlobalize& globalizer)
+PNS_BINDING_LOG_TEMPLATE
+PNS_BINDING_LOG::pns_binding_log(IGlobalize& globalizer)
     : globalizer_(globalizer)
     , bindings_()
     , frame_stack_(std::deque<frame>{frame{}}) {}
 
-PNS_BIND_MAP_TEMPLATE
-void PNS_BIND_MAP::bind(uint32_t global_key, framed_expr value) {
+PNS_BINDING_LOG_TEMPLATE
+void PNS_BINDING_LOG::record_binding(uint32_t global_key, framed_expr value) {
     DEBUG_ASSERT(
         !std::holds_alternative<expr::var>(value.skeleton->content)
         || global_key > globalizer_.globalize(
@@ -55,41 +55,28 @@ void PNS_BIND_MAP::bind(uint32_t global_key, framed_expr value) {
     frame_stack_.top().bound_keys_.push_back(global_key);
 }
 
-PNS_BIND_MAP_TEMPLATE
-framed_expr PNS_BIND_MAP::whnf(framed_expr fe) const {
-    while (std::holds_alternative<expr::var>(fe.skeleton->content)) {
-        const uint32_t global_key = globalizer_.globalize(
-            fe.frame_offset, std::get<expr::var>(fe.skeleton->content).index);
-        const auto it = bindings_.find(global_key);
-        if (it == bindings_.end())
-            break;
-        fe = it->second;
-    }
-    return fe;
-}
-
-PNS_BIND_MAP_TEMPLATE
-const framed_expr* PNS_BIND_MAP::find(uint32_t global_key) const {
+PNS_BINDING_LOG_TEMPLATE
+const framed_expr* PNS_BINDING_LOG::find(uint32_t global_key) const {
     const auto it = bindings_.find(global_key);
     if (it == bindings_.end())
         return nullptr;
     return &it->second;
 }
 
-PNS_BIND_MAP_TEMPLATE
-void PNS_BIND_MAP::push_frame() {
+PNS_BINDING_LOG_TEMPLATE
+void PNS_BINDING_LOG::push_frame() {
     frame_stack_.push(frame{});
 }
 
-PNS_BIND_MAP_TEMPLATE
-void PNS_BIND_MAP::pop_frame() {
+PNS_BINDING_LOG_TEMPLATE
+void PNS_BINDING_LOG::pop_frame() {
     DEBUG_ASSERT(frame_stack_.size() > 1);
     for (const uint32_t global_key : frame_stack_.top().bound_keys_)
         bindings_.erase(global_key);
     frame_stack_.pop();
 }
 
-#undef PNS_BIND_MAP
-#undef PNS_BIND_MAP_TEMPLATE
+#undef PNS_BINDING_LOG
+#undef PNS_BINDING_LOG_TEMPLATE
 
 #endif

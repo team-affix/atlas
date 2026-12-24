@@ -12,7 +12,7 @@
 #include <gtest/gtest.h>
 #include "infrastructure/globalizer.hpp"
 #include "infrastructure/pns_base_read_recorder.hpp"
-#include "infrastructure/pns_bind_map.hpp"
+#include "infrastructure/pns_binding_log.hpp"
 #include "infrastructure/pns_binding_horizon.hpp"
 #include "infrastructure/pns_binding_owners.hpp"
 #include "infrastructure/pns_clash_explainer.hpp"
@@ -34,7 +34,7 @@
 
 namespace {
 
-using shared_map_t = pns_bind_map<globalizer>;
+using shared_map_t = pns_binding_log<globalizer>;
 using horizon_t = pns_binding_horizon<shared_map_t, pns_binding_owners>;
 using recorder_t = pns_base_read_recorder<horizon_t>;
 using overlay_t = pns_overlay_bind_map<globalizer, recorder_t>;
@@ -54,13 +54,13 @@ struct PnsConflictAnalysisIntegrationTest : public ::testing::Test {
         resolution_nodes.record_node(&e1, decision_e);
         unifications.record_unification(decision_e, pns_resolution_unification{.goal = {&e_x, 0}, .head = {&e_a, 0}});
         turns.record_turn(decision_e, pns_turn_record{.options = {&e1, &e2}, .turn_count = 1, .decision_count = 1});
-        shared.bind(0, {&a, 0});
+        shared.record_binding(0, {&a, 0});
         owners.record_owner(0, decision_e);
 
         decision_d = paths.intern_path(decision_e, &d1);
         resolution_nodes.record_node(&d1, decision_d);
         unifications.record_unification(decision_d, pns_resolution_unification{.goal = {&d_x, 0}, .head = {&d_z, 0}});
-        shared.bind(2, {&a, 0});
+        shared.record_binding(2, {&a, 0});
         owners.record_owner(2, decision_d);
         turns.record_turn(decision_d, pns_turn_record{.options = {&d1, &d2}, .turn_count = 2, .decision_count = 2});
 
@@ -70,7 +70,7 @@ struct PnsConflictAnalysisIntegrationTest : public ::testing::Test {
         resolution_nodes.record_node(&c2, propagation_p);
         unifications.record_unification(propagation_p,
                                         pns_resolution_unification{.goal = {&s_y, 0}, .head = {&s_b, 0}});
-        shared.bind(1, {&b, 0});
+        shared.record_binding(1, {&b, 0});
         owners.record_owner(1, propagation_p);
 
         clashes.add_clash(&h, pns_clash{.unification = {.goal = {&q_y, 0}, .head = {&q_a, 0}},

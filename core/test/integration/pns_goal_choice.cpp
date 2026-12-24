@@ -1,7 +1,7 @@
 // Integration: Gallium's goal choice. pns_constrained_goal_chooser reads the real pns_active_goals, the real
 // pns_head_elimination_counts and pns_shared_degree_finder over the real representative index, which tracks goals
 // through pns_representative_tracking_active_goals and bindings through pns_representative_tracking_binder over the
-// shared pns_bind_map.
+// shared dbuct_bind_map.
 //
 // The contract checked here: the goal with the lowest survivor fraction over one plus its shared degree is chosen,
 // a binding that changes what goals share changes the choice, an erased goal is never chosen, and ties go to the
@@ -9,12 +9,12 @@
 
 #include <cstdint>
 #include <gtest/gtest.h>
+#include "infrastructure/dbuct_bind_map.hpp"
 #include "infrastructure/dbuct_goal_exprs.hpp"
 #include "infrastructure/expr_pool.hpp"
 #include "infrastructure/globalizer.hpp"
 #include "infrastructure/lineage_pool.hpp"
 #include "infrastructure/pns_active_goals.hpp"
-#include "infrastructure/pns_bind_map.hpp"
 #include "infrastructure/pns_constrained_goal_chooser.hpp"
 #include "infrastructure/pns_head_elimination_counts.hpp"
 #include "infrastructure/pns_representative_collector.hpp"
@@ -26,7 +26,7 @@
 
 namespace {
 
-using shared_bind_map_t = pns_bind_map<globalizer>;
+using shared_bind_map_t = dbuct_bind_map<globalizer>;
 using collector_t = pns_representative_collector<shared_bind_map_t, globalizer>;
 using index_t = pns_shared_representatives<dbuct_goal_exprs, collector_t>;
 using degree_finder_t = pns_shared_degree_finder<index_t, index_t>;

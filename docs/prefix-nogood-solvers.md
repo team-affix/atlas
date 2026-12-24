@@ -113,8 +113,10 @@ and Porto's "Selective Backtracking for Logic Programs" and Bruynooghe's "Intell
 
 **(unconfirmed)** A clash's bindings are found by unifying the eliminated candidate's goal and head again during
 analysis, over a scratch map layered on the shared bindings, and recording every shared binding the unification
-reads. Within an episode the shared bindings only grow, so the clash still holds then. The shared bind map does not
-path-compress, so the chain X → Y → a is still there to read.
+reads. Within an episode the shared bindings only grow, so the clash still holds then. The shared bindings are kept
+in two places, each for one job: search resolves variables through `dbuct_bind_map`, which path-compresses, and
+`pns_binding_log` keeps every binding exactly as it was made, so analysis can still read the chain X → Y → a link by
+link. `pns_shared_binder` makes each shared binding in both.
 
 **(unconfirmed)** Two details keep that re-unification sound:
 

@@ -26,7 +26,6 @@
 #include "infrastructure/globalizer.hpp"
 #include "infrastructure/lineage_pool.hpp"
 #include "infrastructure/pns_active_goals.hpp"
-#include "infrastructure/pns_bind_map.hpp"
 #include "infrastructure/pns_clash_recording_head_adder.hpp"
 #include "infrastructure/pns_clash_recording_router.hpp"
 #include "infrastructure/pns_goal_clashes.hpp"
@@ -40,7 +39,7 @@
 
 namespace {
 
-using shared_bind_map_t = pns_bind_map<globalizer>;
+using shared_bind_map_t = dbuct_bind_map<globalizer>;
 using local_bind_map_t = dbuct_bind_map<globalizer>;
 using local_pool_t = pool_allocator<local_bind_map_t>;
 using mhu_t = dbuct_mhu_elimination_generator<

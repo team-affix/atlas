@@ -23,7 +23,7 @@
 #include "infrastructure/globalizer.hpp"
 #include "infrastructure/lineage_pool.hpp"
 #include "infrastructure/pns_active_goals.hpp"
-#include "infrastructure/pns_bind_map.hpp"
+#include "infrastructure/pns_binding_log.hpp"
 #include "infrastructure/pns_binding_owners.hpp"
 #include "infrastructure/pns_decision_counter.hpp"
 #include "infrastructure/pns_frame_hub.hpp"
@@ -35,6 +35,7 @@
 #include "infrastructure/pns_representative_collector.hpp"
 #include "infrastructure/pns_resolution_nodes.hpp"
 #include "infrastructure/pns_resolution_unifications.hpp"
+#include "infrastructure/pns_shared_binder.hpp"
 #include "infrastructure/pns_shared_representatives.hpp"
 #include "infrastructure/pns_turn_records.hpp"
 #include "infrastructure/pool_allocator.hpp"
@@ -46,7 +47,9 @@
 
 namespace {
 
-using shared_bind_map_t = pns_bind_map<globalizer>;
+using shared_bind_map_t = dbuct_bind_map<globalizer>;
+using binding_log_t = pns_binding_log<globalizer>;
+using shared_binder_t = pns_shared_binder<binding_log_t, shared_bind_map_t>;
 using local_bind_map_t = dbuct_bind_map<globalizer>;
 using local_pool_t = pool_allocator<local_bind_map_t>;
 using mhu_t = dbuct_mhu_elimination_generator<
@@ -66,6 +69,7 @@ using hub_t = pns_frame_hub<
     dbuct_elimination_backlog, dbuct_elimination_backlog,
     pns_active_goals, pns_active_goals,
     shared_bind_map_t, shared_bind_map_t,
+    binding_log_t, binding_log_t,
     mhu_t, mhu_t,
     pns_binding_owners, pns_binding_owners,
     pns_resolution_nodes, pns_resolution_nodes,
@@ -83,6 +87,8 @@ struct PnsFrameRoundTripIntegrationTest : public ::testing::Test {
     expr_pool pool;
     globalizer globals;
     shared_bind_map_t shared{globals};
+    binding_log_t binding_log{globals};
+    shared_binder_t shared_binder{binding_log, shared};
     dbuct_bind_map_factory<globalizer> local_factory{globals};
     local_pool_t local_pool;
     unifier_factory<globalizer, local_bind_map_t> unifiers{globals};
@@ -112,8 +118,8 @@ struct PnsFrameRoundTripIntegrationTest : public ::testing::Test {
     index_t index{goal_exprs, collector};
     hub_t hub{depth, depth, goal_exprs, goal_exprs, candidates, candidates, chosen, chosen, units, units,
               offsets, offsets, allocator, allocator, backlog, backlog, active_goals, active_goals, shared, shared,
-              mhu, mhu, owners, owners, nodes, nodes, unifications, unifications, clashes, clashes,
-              nogood_eliminations, nogood_eliminations, turns, turns, decisions, decisions, cursor, cursor};
+              binding_log, binding_log, mhu, mhu, owners, owners, nodes, nodes, unifications, unifications, clashes,
+              clashes, nogood_eliminations, nogood_eliminations, turns, turns, decisions, decisions, cursor, cursor};
     statistics_hub_t statistics_hub{hub, hub, counts, counts, index, index};
 
     // State before the frame: goal p(X) is active with one linked candidate p(a), whose head is in MHU, and which
@@ -152,7 +158,7 @@ struct PnsFrameRoundTripIntegrationTest : public ::testing::Test {
         units.push(goal);
         (void)allocator.bump(5);
         backlog.insert_backlogged_elimination(candidate);
-        shared.bind(x_key, framed_expr{pool.make_functor(functors.id("a"), {}), 0});
+        shared_binder.bind(x_key, framed_expr{pool.make_functor(functors.id("a"), {}), 0});
         index.track_binding(x_key, framed_expr{pool.make_functor(functors.id("a"), {}), 0});
         owners.record_owner(x_key, &inside_node);
         nodes.record_node(candidate, &inside_node);
@@ -183,7 +189,9 @@ struct PnsFrameRoundTripIntegrationTest : public ::testing::Test {
         EXPECT_FALSE(backlog.is_backlogged_elimination(candidate));
         EXPECT_TRUE(active_goals.is_active_goal(goal));
         EXPECT_FALSE(active_goals.is_active_goal(inner_goal));
-        EXPECT_EQ(shared.find(globals.globalize(0, 0)), nullptr);
+        EXPECT_EQ(binding_log.find(globals.globalize(0, 0)), nullptr);
+        const expr* x = pool.make_var(0);
+        EXPECT_EQ(shared.whnf(framed_expr{x, 0}).skeleton, x);
         EXPECT_THROW((void)owners.find_owner(globals.globalize(0, 0)), std::out_of_range);
         EXPECT_THROW((void)nodes.find_node(candidate), std::out_of_range);
         EXPECT_THROW((void)unifications.find_unification(&inside_node), std::out_of_range);

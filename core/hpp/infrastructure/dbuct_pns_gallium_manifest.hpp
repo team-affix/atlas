@@ -58,7 +58,7 @@
 
 #include "infrastructure/pns_active_goals.hpp"
 #include "infrastructure/pns_base_read_recorder.hpp"
-#include "infrastructure/pns_bind_map.hpp"
+#include "infrastructure/pns_binding_log.hpp"
 #include "infrastructure/pns_binding_horizon.hpp"
 #include "infrastructure/pns_binding_owners.hpp"
 #include "infrastructure/pns_clash_explainer.hpp"
@@ -98,6 +98,7 @@
 #include "infrastructure/pns_resolution_nodes.hpp"
 #include "infrastructure/pns_resolution_unification_finder.hpp"
 #include "infrastructure/pns_resolution_unifications.hpp"
+#include "infrastructure/pns_shared_binder.hpp"
 #include "infrastructure/pns_shared_degree_finder.hpp"
 #include "infrastructure/pns_solver.hpp"
 #include "infrastructure/pns_turn_records.hpp"
@@ -112,7 +113,9 @@
 // candidates surviving head unification, over one plus the goals sharing its representatives), DBUCT chooses its
 // option, failed path prefixes are learned as nogoods, and a nogood with fewer decisions earns DBUCT a higher reward.
 struct dbuct_pns_gallium_manifest {
-    using shared_bind_map_t          = pns_bind_map<globalizer>;
+    using shared_bind_map_t          = dbuct_bind_map<globalizer>;
+    using binding_log_t              = pns_binding_log<globalizer>;
+    using shared_binder_t            = pns_shared_binder<binding_log_t, shared_bind_map_t>;
     using local_bind_map_t           = dbuct_bind_map<globalizer>;
     using local_bind_map_factory_t   = dbuct_bind_map_factory<globalizer>;
     using local_bind_map_pool_t      = pool_allocator<local_bind_map_t>;
@@ -138,7 +141,7 @@ struct dbuct_pns_gallium_manifest {
                                                                                 shared_representatives_t,
                                                                                 pns_active_goals>;
     using owner_recording_binder_t   = pns_owner_recording_binder<pns_path_cursor, pns_binding_owners,
-                                                                  shared_bind_map_t>;
+                                                                  shared_binder_t>;
     using tracking_binder_t          = pns_representative_tracking_binder<owner_recording_binder_t,
                                                                           shared_representatives_t>;
     using mhu_t                      = dbuct_mhu_elimination_generator<
@@ -195,7 +198,7 @@ struct dbuct_pns_gallium_manifest {
     using resolver_t                    = resolver<goal_deactivator_t, subgoals_activator_t,
                                                    goal_candidates_deactivator_t, chosen_goal_candidates_t>;
 
-    using binding_horizon_t             = pns_binding_horizon<shared_bind_map_t, pns_binding_owners>;
+    using binding_horizon_t             = pns_binding_horizon<binding_log_t, pns_binding_owners>;
     using base_read_recorder_t          = pns_base_read_recorder<binding_horizon_t>;
     using overlay_bind_map_t            = pns_overlay_bind_map<globalizer, base_read_recorder_t>;
     using explaining_unifier_t          = unifier<globalizer, overlay_bind_map_t>;
@@ -227,6 +230,7 @@ struct dbuct_pns_gallium_manifest {
         elimination_backlog_t, elimination_backlog_t,
         pns_active_goals, pns_active_goals,
         shared_bind_map_t, shared_bind_map_t,
+        binding_log_t, binding_log_t,
         mhu_t, mhu_t,
         pns_binding_owners, pns_binding_owners,
         pns_resolution_nodes, pns_resolution_nodes,
@@ -281,6 +285,8 @@ struct dbuct_pns_gallium_manifest {
 
     globalizer                     globalizer_;
     shared_bind_map_t              shared_bind_map_;
+    binding_log_t                  binding_log_;
+    shared_binder_t                shared_binder_;
     local_bind_map_factory_t       local_bind_map_factory_;
     local_bind_map_pool_t          local_bind_map_pool_;
     unifier_factory_t              unifier_factory_;

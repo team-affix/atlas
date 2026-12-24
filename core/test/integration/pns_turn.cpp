@@ -21,7 +21,6 @@
 #include "infrastructure/expr_pool.hpp"
 #include "infrastructure/globalizer.hpp"
 #include "infrastructure/lineage_pool.hpp"
-#include "infrastructure/pns_bind_map.hpp"
 #include "infrastructure/pns_conflict_goal_recorder.hpp"
 #include "infrastructure/pns_decision_counter.hpp"
 #include "infrastructure/pns_frontier_budget.hpp"
@@ -56,7 +55,7 @@ struct MockChooseOption {
     MOCK_METHOD(const resolution_lineage*, choose_option, (const std::vector<const resolution_lineage*>&));
 };
 
-using shared_bind_map_t = pns_bind_map<globalizer>;
+using shared_bind_map_t = dbuct_bind_map<globalizer>;
 using local_bind_map_t = dbuct_bind_map<globalizer>;
 using local_pool_t = pool_allocator<local_bind_map_t>;
 using mhu_t = dbuct_mhu_elimination_generator<
