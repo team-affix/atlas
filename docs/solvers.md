@@ -49,11 +49,12 @@ Same ridge reward (`-decision_count`) as `ridge`. Dual **chooser**, not dual rew
 
 ## dbuct-pns-gallium
 
-The first prefix-nogood solver: oldest goal first, failed path prefixes as nogoods, backjumping through conflict sets,
-and a per-episode budget on new path nodes (`--budget`). See [prefix-nogood-solvers.md](prefix-nogood-solvers.md).
+The first prefix-nogood solver: the most constrained goal first (fewest candidates left by head unification, over one
+plus the goals sharing its representatives), failed path prefixes as nogoods, backjumping through conflict sets, and a
+per-episode budget on new path nodes (`--budget`). See [prefix-nogood-solvers.md](prefix-nogood-solvers.md).
 
-**Reward:** on a conflict or an exhausted budget, `-(depth of the path the episode ended on)`, unit propagations
-included; on a solution, `0`. `--exploration-constant` defaults to `--budget`.
+**Reward:** on a conflict, `-(decisions in the learned nogood's prefix)`; on an exhausted budget,
+`-(decisions on the path)`; on a solution, `0`. `--exploration-constant` defaults to `--budget`.
 
 ## Genius *(ridge + horizon)*
 

@@ -2,32 +2,36 @@
 #define DBUCT_PNS_GALLIUM_REWARD_HPP
 
 #include "value_objects/pns_path.hpp"
+#include "value_objects/pns_turn_record.hpp"
+#include "debug_assert.hpp"
 
-// Gallium's DBUCT rewards. An episode that ends in a conflict or spends its budget earns minus the depth of the path
-// it ended on, unit propagations included, so a branch whose episodes run longer earns less; a solution earns 0.
-template<typename IGetCurrentPath>
+// Gallium's DBUCT rewards. A conflict earns minus the decisions on the path to the nogood it taught, so a shorter
+// nogood earns more; a solution earns 0; an episode that spent its budget earns minus the decisions on its path.
+template<typename IFindTurn, typename IGetDecisionCount>
 struct dbuct_pns_gallium_reward {
-    dbuct_pns_gallium_reward(IGetCurrentPath& get_current_path);
+    dbuct_pns_gallium_reward(IFindTurn& find_turn, IGetDecisionCount& get_decision_count);
     double conflict_reward(const pns_path* nogood) const;
     double solution_reward() const;
     double exhaustion_reward() const;
 
 private:
-    double termination_reward() const;
-
-    IGetCurrentPath& get_current_path_;
+    IFindTurn& find_turn_;
+    IGetDecisionCount& get_decision_count_;
 };
 
-#define DBUCT_PNS_GALLIUM_REWARD_TEMPLATE template<typename IGetCurrentPath>
-#define DBUCT_PNS_GALLIUM_REWARD          dbuct_pns_gallium_reward<IGetCurrentPath>
+#define DBUCT_PNS_GALLIUM_REWARD_TEMPLATE template<typename IFindTurn, typename IGetDecisionCount>
+#define DBUCT_PNS_GALLIUM_REWARD          dbuct_pns_gallium_reward<IFindTurn, IGetDecisionCount>
 
 DBUCT_PNS_GALLIUM_REWARD_TEMPLATE
-DBUCT_PNS_GALLIUM_REWARD::dbuct_pns_gallium_reward(IGetCurrentPath& get_current_path)
-    : get_current_path_(get_current_path) {}
+DBUCT_PNS_GALLIUM_REWARD::dbuct_pns_gallium_reward(IFindTurn& find_turn, IGetDecisionCount& get_decision_count)
+    : find_turn_(find_turn)
+    , get_decision_count_(get_decision_count) {}
 
 DBUCT_PNS_GALLIUM_REWARD_TEMPLATE
-double DBUCT_PNS_GALLIUM_REWARD::conflict_reward(const pns_path*) const {
-    return termination_reward();
+double DBUCT_PNS_GALLIUM_REWARD::conflict_reward(const pns_path* nogood) const {
+    const pns_turn_record* turn = find_turn_.find_turn(nogood);
+    DEBUG_ASSERT(turn != nullptr);
+    return -static_cast<double>(turn->decision_count);
 }
 
 DBUCT_PNS_GALLIUM_REWARD_TEMPLATE
@@ -37,15 +41,7 @@ double DBUCT_PNS_GALLIUM_REWARD::solution_reward() const {
 
 DBUCT_PNS_GALLIUM_REWARD_TEMPLATE
 double DBUCT_PNS_GALLIUM_REWARD::exhaustion_reward() const {
-    return termination_reward();
-}
-
-DBUCT_PNS_GALLIUM_REWARD_TEMPLATE
-double DBUCT_PNS_GALLIUM_REWARD::termination_reward() const {
-    const pns_path* termination = get_current_path_.current();
-    if (termination == nullptr)
-        return 0.0;
-    return -static_cast<double>(termination->depth);
+    return -static_cast<double>(get_decision_count_.count());
 }
 
 #undef DBUCT_PNS_GALLIUM_REWARD

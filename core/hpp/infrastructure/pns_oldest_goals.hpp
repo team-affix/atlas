@@ -7,18 +7,19 @@
 #include <map>
 #include <stack>
 #include <unordered_map>
+#include <vector>
 #include "value_objects/lineage.hpp"
 #include "value_objects/pns_oldest_goals_action.hpp"
 #include "debug_assert.hpp"
 
-// Keeps the active goals in activation order and finds the oldest. Popping a frame undoes its inserts and erases.
+// Keeps the active goals in activation order and lists them oldest first. Popping a frame undoes its inserts and erases.
 struct pns_oldest_goals {
     pns_oldest_goals();
     void insert_active_goal(const goal_lineage* gl);
     void erase_active_goal(const goal_lineage* gl);
     bool is_active_goal(const goal_lineage* gl) const;
     bool empty() const;
-    const goal_lineage* find_oldest() const;
+    std::vector<const goal_lineage*> list_oldest_first() const;
 
     void push_frame();
     void pop_frame();

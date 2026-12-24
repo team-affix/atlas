@@ -7,16 +7,16 @@
 #include "value_objects/pns_path.hpp"
 #include "value_objects/pns_turn_record.hpp"
 
-// Takes the oldest goal's turn. Its candidates whose child path is a nogood are eliminated first; if none is left
+// Takes the turn of the goal the injected chooser picks. Its candidates whose child path is a nogood are eliminated first; if none is left
 // the goal is in conflict and nothing is returned. Otherwise a frame is pushed, one of the options left is chosen,
 // the path advances through it, and the turn is recorded: a decision if two or more options were left. The solver
 // frame depth counts a base frame plus one frame per turn.
-template<typename IFindOldestGoal, typename IFilterNogoods, typename IDetectConflict, typename IPushFrame,
+template<typename IChooseGoal, typename IFilterNogoods, typename IDetectConflict, typename IPushFrame,
          typename IGetGoalCandidateRuleIds, typename IMakeResolutionLineage, typename IChooseOption,
          typename IAdvance, typename IIncrementDecisionCount, typename IGetSolverFrameDepth,
          typename IGetDecisionCount, typename IRecordTurn>
 struct pns_turn_taker {
-    pns_turn_taker(IFindOldestGoal& find_oldest_goal,
+    pns_turn_taker(IChooseGoal& choose_goal,
                    IFilterNogoods& filter_nogoods,
                    IDetectConflict& detect_conflict,
                    IPushFrame& push_frame,
@@ -31,7 +31,7 @@ struct pns_turn_taker {
     std::optional<const resolution_lineage*> take_turn();
 
 private:
-    IFindOldestGoal& find_oldest_goal_;
+    IChooseGoal& choose_goal_;
     IFilterNogoods& filter_nogoods_;
     IDetectConflict& detect_conflict_;
     IPushFrame& push_frame_;
@@ -46,17 +46,17 @@ private:
 };
 
 #define PNS_TURN_TAKER_TEMPLATE                                                                                \
-    template<typename IFindOldestGoal, typename IFilterNogoods, typename IDetectConflict, typename IPushFrame, \
+    template<typename IChooseGoal, typename IFilterNogoods, typename IDetectConflict, typename IPushFrame, \
              typename IGetGoalCandidateRuleIds, typename IMakeResolutionLineage, typename IChooseOption,      \
              typename IAdvance, typename IIncrementDecisionCount, typename IGetSolverFrameDepth,              \
              typename IGetDecisionCount, typename IRecordTurn>
 #define PNS_TURN_TAKER                                                                                       \
-    pns_turn_taker<IFindOldestGoal, IFilterNogoods, IDetectConflict, IPushFrame, IGetGoalCandidateRuleIds, \
+    pns_turn_taker<IChooseGoal, IFilterNogoods, IDetectConflict, IPushFrame, IGetGoalCandidateRuleIds, \
                    IMakeResolutionLineage, IChooseOption, IAdvance, IIncrementDecisionCount,              \
                    IGetSolverFrameDepth, IGetDecisionCount, IRecordTurn>
 
 PNS_TURN_TAKER_TEMPLATE
-PNS_TURN_TAKER::pns_turn_taker(IFindOldestGoal& find_oldest_goal,
+PNS_TURN_TAKER::pns_turn_taker(IChooseGoal& choose_goal,
                                IFilterNogoods& filter_nogoods,
                                IDetectConflict& detect_conflict,
                                IPushFrame& push_frame,
@@ -68,7 +68,7 @@ PNS_TURN_TAKER::pns_turn_taker(IFindOldestGoal& find_oldest_goal,
                                IGetSolverFrameDepth& get_solver_frame_depth,
                                IGetDecisionCount& get_decision_count,
                                IRecordTurn& record_turn)
-    : find_oldest_goal_(find_oldest_goal)
+    : choose_goal_(choose_goal)
     , filter_nogoods_(filter_nogoods)
     , detect_conflict_(detect_conflict)
     , push_frame_(push_frame)
@@ -83,7 +83,7 @@ PNS_TURN_TAKER::pns_turn_taker(IFindOldestGoal& find_oldest_goal,
 
 PNS_TURN_TAKER_TEMPLATE
 std::optional<const resolution_lineage*> PNS_TURN_TAKER::take_turn() {
-    const goal_lineage* gl = find_oldest_goal_.find_oldest();
+    const goal_lineage* gl = choose_goal_.choose_goal();
     filter_nogoods_.filter_nogoods(gl);
     if (detect_conflict_.detect(gl))
         return std::nullopt;

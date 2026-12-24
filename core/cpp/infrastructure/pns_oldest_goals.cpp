@@ -30,9 +30,12 @@ bool pns_oldest_goals::empty() const {
     return order_.empty();
 }
 
-const goal_lineage* pns_oldest_goals::find_oldest() const {
-    DEBUG_ASSERT(!order_.empty());
-    return order_.begin()->second;
+std::vector<const goal_lineage*> pns_oldest_goals::list_oldest_first() const {
+    std::vector<const goal_lineage*> goals;
+    goals.reserve(order_.size());
+    for (const auto& [rank, gl] : order_)
+        goals.push_back(gl);
+    return goals;
 }
 
 void pns_oldest_goals::push_frame() {

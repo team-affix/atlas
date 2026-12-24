@@ -392,8 +392,7 @@ runtime_ref& make_runtime_session(
                 initial_frame_offset,
                 max_resolutions,
                 seed,
-                // Gallium's rewards are minus path depths, and one episode deepens a branch by at most its budget, so
-                // its exploration constant is the budget, as in the CLI default.
+                // Gallium's exploration constant defaults to its budget in the CLI; the suite does the same.
                 static_cast<double>(max_resolutions),
                 dbuct_pns_gallium_runtime::k_default_grant_k);
             holder.ref.emplace(runtime_ref::variant_t{&*holder.dbuct_pns_gallium});

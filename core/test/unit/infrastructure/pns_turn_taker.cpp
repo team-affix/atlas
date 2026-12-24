@@ -12,8 +12,8 @@ using ::testing::StrictMock;
 
 namespace {
 
-struct MockFindOldestGoal {
-    MOCK_METHOD(const goal_lineage*, find_oldest, (), (const));
+struct MockChooseGoal {
+    MOCK_METHOD(const goal_lineage*, choose_goal, (), (const));
 };
 
 struct MockFilterNogoods {
@@ -62,7 +62,7 @@ struct MockRecordTurn {
 
 struct PnsTurnTakerTest : public ::testing::Test {
     PnsTurnTakerTest() {
-        ON_CALL(oldest, find_oldest()).WillByDefault(Return(&goal));
+        ON_CALL(goal_chooser, choose_goal()).WillByDefault(Return(&goal));
         ON_CALL(conflicts, detect(&goal)).WillByDefault(Return(false));
         ON_CALL(candidate_rules, get(&goal)).WillByDefault(ReturnRef(candidates));
         ON_CALL(lineages, make_resolution_lineage(&goal, 0)).WillByDefault(Return(&option_0));
@@ -79,7 +79,7 @@ struct PnsTurnTakerTest : public ::testing::Test {
     pns_path node{.parent = nullptr, .resolution = &option_1, .depth = 1};
     ra_rule_id_set candidates;
 
-    NiceMock<MockFindOldestGoal> oldest;
+    NiceMock<MockChooseGoal> goal_chooser;
     StrictMock<MockFilterNogoods> filter;
     NiceMock<MockDetectConflict> conflicts;
     StrictMock<MockPushFrame> frames;
@@ -91,12 +91,12 @@ struct PnsTurnTakerTest : public ::testing::Test {
     NiceMock<MockGetSolverFrameDepth> depth;
     NiceMock<MockGetDecisionCount> decisions;
     StrictMock<MockRecordTurn> turns;
-    pns_turn_taker<NiceMock<MockFindOldestGoal>, StrictMock<MockFilterNogoods>, NiceMock<MockDetectConflict>,
+    pns_turn_taker<NiceMock<MockChooseGoal>, StrictMock<MockFilterNogoods>, NiceMock<MockDetectConflict>,
                    StrictMock<MockPushFrame>, NiceMock<MockGetGoalCandidateRuleIds>,
                    NiceMock<MockMakeResolutionLineage>, StrictMock<MockChooseOption>, NiceMock<MockAdvance>,
                    StrictMock<MockIncrementDecisionCount>, NiceMock<MockGetSolverFrameDepth>,
                    NiceMock<MockGetDecisionCount>, StrictMock<MockRecordTurn>>
-        taker{oldest, filter, conflicts, frames, candidate_rules, lineages, chooser, advancer, increments, depth,
+        taker{goal_chooser, filter, conflicts, frames, candidate_rules, lineages, chooser, advancer, increments, depth,
               decisions, turns};
 };
 

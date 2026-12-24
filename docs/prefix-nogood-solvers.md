@@ -16,17 +16,17 @@ could come up in any order, each nogood was a set tracked with two watched resol
 episode, so each episode had to track more of these sets than the last, and episodes kept getting more expensive the
 longer the solver ran.
 
-PNS uses no watched resolutions. The policy that chooses a goal always picks the oldest goal, which fixes the order on
-every path, and nogoods are stored as failed path prefixes.
+PNS uses no watched resolutions. The goal chosen at each step depends only on the path that leads there, which fixes
+the order on every path, and nogoods are stored as failed path prefixes.
 
 ## Terms
 
-- **Oldest goal.** Goals are ordered by activation. Goals activated by one rule body are ordered by body index.
+- **Goal age.** Goals are ordered by activation. Goals activated by one rule body are ordered by body index.
 - **Unit propagation.** A goal whose other candidates were eliminated by unification with the current bindings is
   resolved immediately, as a forced resolution. That depends only on the path, so the order stays deterministic.
-- **Turn.** When no unit propagation is pending, the oldest goal is resolved. Its candidates whose child path is a
-  nogood are eliminated first. A turn with two or more options left is a **decision**. A turn left with one option
-  by nogoods is still a turn: it is never resolved early (see "Unit goals and resolution order").
+- **Turn.** When no unit propagation is pending, the chosen goal is resolved (see "Goal choice"). Its candidates whose
+  child path is a nogood are eliminated first. A turn with two or more options left is a **decision**. A turn left
+  with one option by nogoods is still a turn: it is never resolved early (see "Unit goals and resolution order").
 - **Path.** The sequence of resolutions, unit propagations and turns alike, each at the position where it happened.
   Paths are hash-consed in an interning pool: each node is its parent's pointer plus one resolution, so equal paths
   always get the same pointer. The root, the empty path, is `nullptr`.
@@ -41,7 +41,7 @@ unification with the current bindings eliminated its other candidates, that depe
 immediately as a forced resolution keeps the order deterministic for that path. If a nogood eliminated its other
 candidates, it must not be resolved early. The nogood store changes between episodes, so a goal that was a real choice
 in one episode can look unit in the next. Letting it jump ahead would change the resolution order on that path, and
-every prefix already interned for it would stop matching. So the goal waits its turn under the oldest-goal policy and
+every prefix already interned for it would stop matching. So the goal waits until the goal choice picks it and
 is still interned as a turn, just one with a single remaining option, so path keys stay identical across episodes.
 Since nogoods are keyed on the interned prefix and eliminate candidates only for the goal selected at that node, this
 case only arises for the goal whose turn it already is.
@@ -51,6 +51,29 @@ nogood therefore stores the conflict set it was learned from, and that set is ad
 nogood's whole prefix. Otherwise, every conflict that passes through such a turn would blame the entire path, and
 backjumping would stop skipping anything. Any goal left with zero candidates is a conflict immediately, whichever way
 its candidates were eliminated.
+
+## Goal choice
+
+Which goal takes a turn must depend only on the path, or the same path could resolve its goals in a different order
+in a later episode. So the goal choice reads only statistics that follow from the path. Gallium picks the most
+constrained goal by two of them:
+
+- **Fraction of candidates left.** Of the rules whose head has the goal's functor, the fraction that head unification
+  has not eliminated. Only eliminations by unification count: when a candidate's head is added, and when a later binding
+  rules it out. Nogood eliminations never count, because the nogood store changes between episodes.
+- **Shared representatives.** Through the shared bindings, each of a goal's variables leads to unbound representative
+  variables, at any depth inside the functors it is bound to. A goal's degree is, summed over its representatives, how
+  many other active goals reach the same representative.
+
+The chosen goal has the lowest fraction ÷ (1 + degree). Ties go to the oldest goal. **(unconfirmed)** This is close to
+the dom/deg rule of CSP solving (smallest domain over degree), with the domain taken relative to its original size.
+
+Each statistic is kept by its own tracker, updated as the search goes rather than recomputed for each choice:
+`pns_head_elimination_counts` counts each goal's candidates and survivors, and `pns_shared_representatives` keeps
+each goal's representatives and each representative's goals. Small wrappers feed them from slots the kernel already
+has: candidate activation and linking, the elimination router's deactivation, goal activation and deactivation, and
+MHU's shared-binding slot. Both undo with the turn's frames. The chooser (`pns_constrained_goal_chooser`) sees them only
+through injected capabilities, so another member of the family can swap the chooser or its statistics.
 
 ## Conflict sets
 
@@ -121,32 +144,18 @@ jump-target decision.
 
 If C becomes empty, the goal set is refuted.
 
-**DBUCT reward.** The reward measures how long the episode took to reach its termination: minus the depth of the path
-it ended on, unit propagations included. A solution earns 0. A conflict and an exhausted budget are scored the same way,
-by where the episode ended, not by the learned nogood.
+**DBUCT reward.** The reward is based on the length of the learned nogood (the number of decisions in the prefix), not
+the depth at which the conflict appeared. Shorter nogoods get higher reward. A conflict can surface deep in the tree
+and still be blamed on a decision near the root. The resulting short nogood cuts off far more of the search space than
+the conflict's depth suggests. A goal about to fail may wait behind other goals, so its conflict surfaces later and
+deeper than it would have under conjunctive fairness. Its nogood still blames the early decision, so a reward based on
+nogood length credits the right place. Conflict analysis already produces this length, so the reward costs nothing
+extra.
 
-- **Not the nogood's length.** Finding a cheap nogood down a path is no sign that the next nogood down that path will
-  also be cheap. These search spaces are irregular, so the length of one nogood says little about a branch.
-- **Unit propagations count.** The older solvers capped every sim at `max_resolutions` from the root, and learned every
-  capped sim's decisions as a nogood. So no episode grew past the cap, and the number of decisions was a fair stand-in
-  for an episode's length. A PNS solver has neither rule, so a branch can end in an endless chain of unit propagations:
-  the search reaches it after a few decisions, and every visit walks the whole interned chain again before adding k new
-  nodes. Counting only decisions gave that branch the same small penalty on every visit. Counting every resolution
-  makes its penalty grow with its length, so DBUCT visits it less often as it grows.
-- **Every resolution on the path, not the resolution lemma.** A `lemma` keeps only the leaves of the proof tree: it
-  drops every resolution that is a lineage ancestor of another. On a linear recursive chain such as
-  `p(suc(X)) :- p(X)`, each step is an ancestor of the next, so the lemma stays at size 1 however long the chain grows.
-  Ridge makes the same choice for decisions: it counts every decision in the sim, not the decision lemma.
-- **No credit for a general nogood.** The conflict reward is the depth the episode ended at, not the depth of the
-  point it jumps back to. A general nogood's benefit is already used: the store prunes its subtree in every later
-  episode, wherever DBUCT goes, so crediting it in the reward as well would count it twice. The reward prices what an
-  episode cost.
+Gallium's reward is −(decisions in the learned nogood's prefix) for a conflict and 0 for a solution.
+**(unconfirmed)** It is −(decisions on the path) when the budget runs out.
 
-**Exploration constant.** Gallium's default exploration constant is its budget k. Rewards are minus path depths, and
-their scale keeps changing as the tree deepens, but one episode deepens a branch by at most k, so differences in value
-between siblings come in units of about k. With c = k, one episode's progress is the exchange rate between exploiting
-and exploring, and it doesn't drift. Normalizing rewards by the largest depth seen would instead shrink the differences
-between siblings over time, making the search more exploratory the longer it runs.
+Gallium's exploration constant defaults to its budget k.
 
 ## Resolution budget, exhaustion and refutation
 

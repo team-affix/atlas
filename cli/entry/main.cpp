@@ -653,7 +653,7 @@ int main(int argc, char** argv) {
                           "New path nodes one episode may make before it stops as exhausted");
     dbuct_pns_gallium_sub->add_option("--seed", dbuct_pns_gallium_opts.seed, "RNG seed");
     dbuct_pns_gallium_sub->add_option("--exploration-constant", dbuct_pns_gallium_opts.exploration_constant,
-                          "MCTS exploration constant (default: the budget, one episode's progress)");
+                          "MCTS exploration constant (default: the budget)");
     dbuct_pns_gallium_sub->add_option("--grant-k", dbuct_pns_gallium_opts.grant_k,
                           "DBUCT visit-proportional grant k (grant = 1 + k * visits; larger camps longer)");
     dbuct_pns_gallium_sub->add_option("--sim-progress-interval", dbuct_pns_gallium_opts.sim_progress_interval,

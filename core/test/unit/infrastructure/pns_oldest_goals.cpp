@@ -16,18 +16,18 @@ TEST_F(PnsOldestGoalsTest, NoGoalsIsEmpty) {
     EXPECT_TRUE(goals.empty());
 }
 
-TEST_F(PnsOldestGoalsTest, TheOldestIsTheFirstActivatedWhateverItsAddress) {
+TEST_F(PnsOldestGoalsTest, GoalsAreListedInActivationOrderWhateverTheirAddresses) {
     goals.insert_active_goal(&third);
     goals.insert_active_goal(&first);
     goals.insert_active_goal(&second);
-    EXPECT_EQ(goals.find_oldest(), &third);
+    EXPECT_EQ(goals.list_oldest_first(), (std::vector<const goal_lineage*>{&third, &first, &second}));
 }
 
 TEST_F(PnsOldestGoalsTest, ErasingTheOldestMakesTheNextOneOldest) {
     goals.insert_active_goal(&first);
     goals.insert_active_goal(&second);
     goals.erase_active_goal(&first);
-    EXPECT_EQ(goals.find_oldest(), &second);
+    EXPECT_EQ(goals.list_oldest_first(), (std::vector<const goal_lineage*>{&second}));
     EXPECT_FALSE(goals.is_active_goal(&first));
     EXPECT_TRUE(goals.is_active_goal(&second));
 }
@@ -38,7 +38,7 @@ TEST_F(PnsOldestGoalsTest, PoppingAFrameUndoesItsInserts) {
     goals.insert_active_goal(&second);
     goals.pop_frame();
     EXPECT_FALSE(goals.is_active_goal(&second));
-    EXPECT_EQ(goals.find_oldest(), &first);
+    EXPECT_EQ(goals.list_oldest_first(), (std::vector<const goal_lineage*>{&first}));
 }
 
 TEST_F(PnsOldestGoalsTest, PoppingAFrameRestoresAnErasedGoalToItsPlaceInTheOrder) {
@@ -48,12 +48,12 @@ TEST_F(PnsOldestGoalsTest, PoppingAFrameRestoresAnErasedGoalToItsPlaceInTheOrder
     goals.erase_active_goal(&first);
     goals.insert_active_goal(&third);
     goals.pop_frame();
-    EXPECT_EQ(goals.find_oldest(), &first);
+    EXPECT_EQ(goals.list_oldest_first(), (std::vector<const goal_lineage*>{&first, &second}));
     EXPECT_FALSE(goals.is_active_goal(&third));
 }
 
-TEST_F(PnsOldestGoalsTest, FindingTheOldestOfNoGoalsBreaksTheInvariant) {
-    EXPECT_THROW(goals.find_oldest(), std::logic_error);
+TEST_F(PnsOldestGoalsTest, NoGoalsListsNothing) {
+    EXPECT_TRUE(goals.list_oldest_first().empty());
 }
 
 TEST_F(PnsOldestGoalsTest, InsertingAnActiveGoalAgainBreaksTheInvariant) {

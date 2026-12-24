@@ -38,8 +38,12 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
     , goal_clashes_()
     , goal_nogood_eliminations_()
     , turn_records_()
+    , head_elimination_counts_()
+    , shared_representatives_(goal_exprs_, shared_bind_map_, globalizer_)
+    , tracking_active_goals_(oldest_goals_, shared_representatives_, shared_representatives_, oldest_goals_)
     , owner_recording_binder_(path_cursor_, binding_owners_, shared_bind_map_)
-    , mhu_(owner_recording_binder_, shared_bind_map_, lineage_pool_, expr_pool_, globalizer_,
+    , tracking_binder_(owner_recording_binder_, shared_representatives_)
+    , mhu_(tracking_binder_, shared_bind_map_, lineage_pool_, expr_pool_, globalizer_,
            local_bind_map_pool_, local_bind_map_pool_, local_bind_map_pool_,
            local_bind_map_factory_, unifier_factory_, goal_candidate_rules_)
     , hub_(solver_frame_depth_tracker_, solver_frame_depth_tracker_,
@@ -61,6 +65,8 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
            turn_records_, turn_records_,
            decision_counter_, decision_counter_,
            path_cursor_, path_cursor_)
+    , statistics_hub_(hub_, hub_, head_elimination_counts_, head_elimination_counts_, shared_representatives_,
+                      shared_representatives_)
     , rng_(random_seed)
     , dbuct_visits_table_()
     , dbuct_value_table_()
@@ -75,21 +81,25 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
     , conflict_goal_recorder_(conflict_detector_)
     , unit_goal_detector_(goal_candidate_rules_)
     , solution_detector_(oldest_goals_)
-    , goal_activator_(goal_exprs_, goal_candidate_rules_, oldest_goals_, candidate_frame_offsets_,
+    , goal_activator_(goal_exprs_, goal_candidate_rules_, tracking_active_goals_, candidate_frame_offsets_,
                       get_resolution_rule_)
-    , goal_deactivator_(goal_exprs_, goal_candidate_rules_, oldest_goals_)
+    , goal_deactivator_(goal_exprs_, goal_candidate_rules_, tracking_active_goals_)
     , candidate_deactivator_(candidate_frame_offsets_, goal_candidate_rules_)
+    , head_elimination_counting_deactivator_(head_elimination_counts_, candidate_deactivator_)
+    , survivor_counting_linker_(goal_candidate_rules_, head_elimination_counts_)
     , candidate_activator_(frame_allocator_, candidate_frame_offsets_, clash_recording_head_adder_,
-                           elimination_backlog_, goal_exprs_, database, goal_candidate_rules_)
-    , elimination_router_(goal_candidate_rules_, oldest_goals_, elimination_backlog_, candidate_deactivator_)
+                           elimination_backlog_, goal_exprs_, database, survivor_counting_linker_)
+    , candidate_counting_activator_(head_elimination_counts_, candidate_activator_)
+    , elimination_router_(goal_candidate_rules_, oldest_goals_, elimination_backlog_,
+                          head_elimination_counting_deactivator_)
     , clash_recording_router_(goal_exprs_, database, candidate_frame_offsets_, elimination_router_, path_cursor_,
                               goal_clashes_)
     , get_unit_resolution_(goal_candidate_rules_, lineage_pool_)
     , make_initial_goal_lineage_(lineage_pool_)
     , initial_goal_activator_(initial_goals, make_initial_goal_lineage_, goal_exprs_, goal_candidate_rules_,
-                              oldest_goals_)
+                              tracking_active_goals_)
     , goal_candidates_deactivator_(goal_candidate_rules_, lineage_pool_, candidate_deactivator_)
-    , goal_candidates_activator_(querier_, lineage_pool_, candidate_activator_, conflict_goal_recorder_,
+    , goal_candidates_activator_(querier_, lineage_pool_, candidate_counting_activator_, conflict_goal_recorder_,
                                  unit_goal_detector_, unit_goals_)
     , subgoals_activator_(lineage_pool_, goal_activator_, database, goal_candidates_activator_)
     , initial_goals_activator_(initial_goals, initial_goal_activator_, make_initial_goal_lineage_,
@@ -113,16 +123,17 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
                      candidate_deactivator_, goal_nogood_eliminations_)
     , path_advancer_(path_cursor_, path_pool_, path_pool_, frontier_budget_, path_cursor_)
     , rule_chooser_(dbuct_.chooser)
-    , turn_taker_(oldest_goals_, nogood_filter_, conflict_goal_recorder_, hub_, goal_candidate_rules_,
+    , goal_chooser_(oldest_goals_, head_elimination_counts_, shared_representatives_)
+    , turn_taker_(goal_chooser_, nogood_filter_, conflict_goal_recorder_, statistics_hub_, goal_candidate_rules_,
                   lineage_pool_, rule_chooser_, path_advancer_, decision_counter_, solver_frame_depth_tracker_,
                   decision_counter_, turn_records_)
     , node_recorder_(goal_exprs_, database, candidate_frame_offsets_, resolution_unifications_, resolution_nodes_)
     , episode_runner_(frontier_budget_, solution_detector_, frontier_budget_, unit_goals_, get_unit_resolution_,
                       path_advancer_, turn_taker_, path_cursor_, node_recorder_, mhu_, clash_recording_router_,
                       conflict_goal_recorder_, unit_goal_detector_, unit_goals_, resolver_)
-    , reward_(path_cursor_)
+    , reward_(turn_records_, decision_counter_)
     , retractor_(dbuct_.delta, dbuct_.terminator, dbuct_.frame_stack, dbuct_.value_stack_controller,
-                 solver_frame_depth_tracker_, hub_)
+                 solver_frame_depth_tracker_, statistics_hub_)
     , solver_(initial_goals_activator_, episode_runner_, path_decisions_collector_, conflict_goal_recorder_,
               conflict_set_finder_, nogood_learner_, turn_records_, reward_, reward_, reward_, retractor_)
     , normalizer_(globalizer_, expr_pool_, expr_pool_, shared_bind_map_)
