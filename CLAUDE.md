@@ -166,7 +166,9 @@ no overloads, no default args, no default member initializers. Paired operations
   `pud_lodestar_` (only Lodestar's own heuristic and composition: its driver, rings, slots, manifest, runtime),
   `mhq` (multi-headed query; `mhcs` picks candidates, `mhws` searches witnesses, per
   `docs/pud-architecture.md`), `ubs` (union-by-size bind map), `mhu` (multi-head unification),
-  `dbuct_` (a solver family that parallels the plain one).
+  `dbuct_` (a solver family that parallels the plain one), `pns_` (prefix-nogood solver kernel, see
+  `docs/prefix-nogood-solvers.md`), `dbuct_pns_` (its DBUCT glue), `dbuct_pns_gallium_` (Gallium's reward and
+  composition).
 
 ## PUD-specific decisions (from docs/pud-solver-architecture.md)
 

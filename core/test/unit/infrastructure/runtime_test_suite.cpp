@@ -29,6 +29,7 @@
 #include "infrastructure/dbuct_quell_fc_runtime.hpp"
 #include "infrastructure/dbuct_phoenix_runtime.hpp"
 #include "infrastructure/dbuct_phoenix_fc_runtime.hpp"
+#include "infrastructure/dbuct_pns_gallium_runtime.hpp"
 #include "infrastructure/dbuct_ridge_runtime.hpp"
 #include "infrastructure/dbuct_ridge_fc_runtime.hpp"
 #include "infrastructure/dbuct_ridge_fgt_runtime.hpp"
@@ -69,7 +70,8 @@ enum class runtime_kind {
     dbuct_ridge, dbuct_ridge_fc, dbuct_ridge_fgt,
     horizon, horizon_fc, dbuct_horizon, dbuct_horizon_fc,
     quell, quell_fc, dbuct_quell, dbuct_quell_fc,
-    genius, genius_fc, dbuct_genius, dbuct_genius_fc
+    genius, genius_fc, dbuct_genius, dbuct_genius_fc,
+    dbuct_pns_gallium
 };
 
 // Type-erased runtime reference for testing across all runtime types.
@@ -81,7 +83,8 @@ struct runtime_ref {
         dbuct_ridge_runtime*, dbuct_ridge_fc_runtime*, dbuct_ridge_fgt_runtime*,
         horizon_runtime*, horizon_fc_runtime*, dbuct_horizon_runtime*, dbuct_horizon_fc_runtime*,
         quell_runtime*, quell_fc_runtime*, dbuct_quell_runtime*, dbuct_quell_fc_runtime*,
-        genius_runtime*, genius_fc_runtime*, dbuct_genius_runtime*, dbuct_genius_fc_runtime*>;
+        genius_runtime*, genius_fc_runtime*, dbuct_genius_runtime*, dbuct_genius_fc_runtime*,
+        dbuct_pns_gallium_runtime*>;
     explicit runtime_ref(variant_t v) : v_(v) {}
     bool next() { return std::visit([](auto* r) { return r->next(); }, v_); }
     bool solved() const { return std::visit([](const auto* r) { return r->solved(); }, v_); }
@@ -129,6 +132,7 @@ struct runtime_session_holder {
     std::optional<genius_fc_runtime> genius_fc;
     std::optional<dbuct_genius_runtime> dbuct_genius;
     std::optional<dbuct_genius_fc_runtime> dbuct_genius_fc;
+    std::optional<dbuct_pns_gallium_runtime> dbuct_pns_gallium;
     std::optional<runtime_ref> ref;
 };
 
@@ -380,6 +384,18 @@ runtime_ref& make_runtime_session(
                 kRidgeExplorationConstant,
                 kRidgeExplorationConstant);
             holder.ref.emplace(runtime_ref::variant_t{&*holder.dbuct_genius_fc});
+            return *holder.ref;
+        case runtime_kind::dbuct_pns_gallium:
+            holder.dbuct_pns_gallium.emplace(
+                database,
+                goals,
+                initial_frame_offset,
+                max_resolutions,
+                seed,
+                // Gallium's exploration constant defaults to its budget in the CLI; the suite does the same.
+                static_cast<double>(max_resolutions),
+                dbuct_pns_gallium_runtime::k_default_grant_k);
+            holder.ref.emplace(runtime_ref::variant_t{&*holder.dbuct_pns_gallium});
             return *holder.ref;
     }
     throw std::logic_error("unknown runtime_kind");
@@ -3550,7 +3566,8 @@ INSTANTIATE_TEST_SUITE_P(
                       runtime_kind::quell, runtime_kind::quell_fc,
                       runtime_kind::dbuct_quell, runtime_kind::dbuct_quell_fc,
                       runtime_kind::genius, runtime_kind::genius_fc,
-                      runtime_kind::dbuct_genius, runtime_kind::dbuct_genius_fc),
+                      runtime_kind::dbuct_genius, runtime_kind::dbuct_genius_fc,
+                      runtime_kind::dbuct_pns_gallium),
     [](const ::testing::TestParamInfo<runtime_kind>& info) {
         switch (info.param) {
             case runtime_kind::basic:              return "basic";
@@ -3576,6 +3593,7 @@ INSTANTIATE_TEST_SUITE_P(
             case runtime_kind::genius_fc:          return "genius_fc";
             case runtime_kind::dbuct_genius:       return "dbuct_genius";
             case runtime_kind::dbuct_genius_fc:    return "dbuct_genius_fc";
+            case runtime_kind::dbuct_pns_gallium:  return "dbuct_pns_gallium";
         }
         return "unknown";
     });
