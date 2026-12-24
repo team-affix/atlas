@@ -2,9 +2,6 @@
 #define PNS_SHARED_REPRESENTATIVES_HPP
 
 #include <cstdint>
-#include <deque>
-#include <list>
-#include <stack>
 #include <unordered_map>
 #include <unordered_set>
 #include <variant>
@@ -30,10 +27,6 @@ struct pns_shared_representatives {
     void pop_frame();
 
 private:
-    struct frame {
-        std::list<pns_shared_representatives_action> actions_;
-    };
-
     using representative_set_t = std::unordered_set<uint32_t>;
     using goal_set_t = std::unordered_set<const goal_lineage*>;
 
@@ -48,7 +41,8 @@ private:
     ICollectRepresentatives& collect_representatives_;
     std::unordered_map<const goal_lineage*, representative_set_t> representatives_of_goal_;
     std::unordered_map<uint32_t, goal_set_t> goals_of_representative_;
-    std::stack<frame> frame_stack_;
+    std::vector<pns_shared_representatives_action> actions_;
+    std::vector<size_t> frame_starts_;
 };
 
 #define PNS_SHARED_REPRESENTATIVES_TEMPLATE template<typename IGetGoalExpr, typename ICollectRepresentatives>
@@ -61,7 +55,8 @@ PNS_SHARED_REPRESENTATIVES::pns_shared_representatives(IGetGoalExpr& get_goal_ex
     , collect_representatives_(collect_representatives)
     , representatives_of_goal_()
     , goals_of_representative_()
-    , frame_stack_(std::deque<frame>{frame{}}) {}
+    , actions_()
+    , frame_starts_() {}
 
 PNS_SHARED_REPRESENTATIVES_TEMPLATE
 void PNS_SHARED_REPRESENTATIVES::track_goal(const goal_lineage* gl) {
@@ -114,16 +109,18 @@ size_t PNS_SHARED_REPRESENTATIVES::count_goals_holding(uint32_t representative) 
 
 PNS_SHARED_REPRESENTATIVES_TEMPLATE
 void PNS_SHARED_REPRESENTATIVES::push_frame() {
-    frame_stack_.push(frame{});
+    frame_starts_.push_back(actions_.size());
 }
 
 PNS_SHARED_REPRESENTATIVES_TEMPLATE
 void PNS_SHARED_REPRESENTATIVES::pop_frame() {
-    DEBUG_ASSERT(frame_stack_.size() > 1);
-    frame current = std::move(frame_stack_.top());
-    frame_stack_.pop();
-    for (auto it = current.actions_.rbegin(); it != current.actions_.rend(); ++it)
-        undo_action(*it);
+    DEBUG_ASSERT(!frame_starts_.empty());
+    const size_t frame_start = frame_starts_.back();
+    while (actions_.size() > frame_start) {
+        undo_action(actions_.back());
+        actions_.pop_back();
+    }
+    frame_starts_.pop_back();
 }
 
 PNS_SHARED_REPRESENTATIVES_TEMPLATE
@@ -162,7 +159,7 @@ void PNS_SHARED_REPRESENTATIVES::unlink(const goal_lineage* gl, uint32_t represe
 
 PNS_SHARED_REPRESENTATIVES_TEMPLATE
 void PNS_SHARED_REPRESENTATIVES::log(pns_shared_representatives_action action) {
-    frame_stack_.top().actions_.push_back(action);
+    actions_.push_back(action);
 }
 
 PNS_SHARED_REPRESENTATIVES_TEMPLATE

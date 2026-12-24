@@ -2,8 +2,6 @@
 #define PNS_BINDING_LOG_HPP
 
 #include <cstdint>
-#include <deque>
-#include <stack>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -23,15 +21,12 @@ struct pns_binding_log {
     void pop_frame();
 
 private:
-    struct frame {
-        std::vector<uint32_t> bound_keys_;
-    };
-
     using map_t = std::unordered_map<uint32_t, framed_expr>;
 
     IGlobalize& globalizer_;
     map_t bindings_;
-    std::stack<frame> frame_stack_;
+    std::vector<uint32_t> bound_keys_;
+    std::vector<size_t> frame_starts_;
 };
 
 #define PNS_BINDING_LOG_TEMPLATE template<typename IGlobalize>
@@ -41,7 +36,8 @@ PNS_BINDING_LOG_TEMPLATE
 PNS_BINDING_LOG::pns_binding_log(IGlobalize& globalizer)
     : globalizer_(globalizer)
     , bindings_()
-    , frame_stack_(std::deque<frame>{frame{}}) {}
+    , bound_keys_()
+    , frame_starts_() {}
 
 PNS_BINDING_LOG_TEMPLATE
 void PNS_BINDING_LOG::record_binding(uint32_t global_key, framed_expr value) {
@@ -52,7 +48,7 @@ void PNS_BINDING_LOG::record_binding(uint32_t global_key, framed_expr value) {
                std::get<expr::var>(value.skeleton->content).index));
     const bool inserted = bindings_.insert({global_key, value}).second;
     DEBUG_ASSERT(inserted);
-    frame_stack_.top().bound_keys_.push_back(global_key);
+    bound_keys_.push_back(global_key);
 }
 
 PNS_BINDING_LOG_TEMPLATE
@@ -65,15 +61,18 @@ const framed_expr* PNS_BINDING_LOG::find(uint32_t global_key) const {
 
 PNS_BINDING_LOG_TEMPLATE
 void PNS_BINDING_LOG::push_frame() {
-    frame_stack_.push(frame{});
+    frame_starts_.push_back(bound_keys_.size());
 }
 
 PNS_BINDING_LOG_TEMPLATE
 void PNS_BINDING_LOG::pop_frame() {
-    DEBUG_ASSERT(frame_stack_.size() > 1);
-    for (const uint32_t global_key : frame_stack_.top().bound_keys_)
-        bindings_.erase(global_key);
-    frame_stack_.pop();
+    DEBUG_ASSERT(!frame_starts_.empty());
+    const size_t frame_start = frame_starts_.back();
+    while (bound_keys_.size() > frame_start) {
+        bindings_.erase(bound_keys_.back());
+        bound_keys_.pop_back();
+    }
+    frame_starts_.pop_back();
 }
 
 #undef PNS_BINDING_LOG

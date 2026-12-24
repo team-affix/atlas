@@ -25,9 +25,10 @@ using hub_t = pns_frame_hub<StrictMock<MockFrame>, StrictMock<MockFrame>, Strict
                             StrictMock<MockFrame>, StrictMock<MockFrame>, StrictMock<MockFrame>,
                             StrictMock<MockFrame>, StrictMock<MockFrame>, StrictMock<MockFrame>,
                             StrictMock<MockFrame>, StrictMock<MockFrame>, StrictMock<MockFrame>,
-                            StrictMock<MockFrame>>;
+                            StrictMock<MockFrame>, StrictMock<MockFrame>, StrictMock<MockFrame>>;
 
 struct PnsFrameHubTest : public ::testing::Test {
+    StrictMock<MockFrame> lineages;
     StrictMock<MockFrame> solver_frame_depth;
     StrictMock<MockFrame> goal_expr;
     StrictMock<MockFrame> goal_candidate_rules;
@@ -48,20 +49,20 @@ struct PnsFrameHubTest : public ::testing::Test {
     StrictMock<MockFrame> turn_records;
     StrictMock<MockFrame> decision_count;
     StrictMock<MockFrame> path;
-    hub_t hub{solver_frame_depth, solver_frame_depth, goal_expr, goal_expr, goal_candidate_rules,
+    hub_t hub{lineages, lineages, solver_frame_depth, solver_frame_depth, goal_expr, goal_expr, goal_candidate_rules,
               goal_candidate_rules, chosen_goal_candidates, chosen_goal_candidates, unit_goals, unit_goals,
               candidate_frame_offsets, candidate_frame_offsets, frame_bump_allocator, frame_bump_allocator,
               elimination_backlog, elimination_backlog, active_goals, active_goals, bind_map, bind_map,
               binding_log, binding_log, mhu, mhu, binding_owners, binding_owners, resolution_nodes, resolution_nodes,
               resolution_unifications, resolution_unifications, goal_clashes, goal_clashes, goal_nogood_eliminations,
-              goal_nogood_eliminations,
-              turn_records, turn_records, decision_count, decision_count, path, path};
+              goal_nogood_eliminations, turn_records, turn_records, decision_count, decision_count, path, path};
 };
 
 }
 
 TEST_F(PnsFrameHubTest, PushingAFramePushesEveryStoreInOrder) {
     InSequence order;
+    EXPECT_CALL(lineages, push_frame());
     EXPECT_CALL(solver_frame_depth, push_frame());
     EXPECT_CALL(goal_expr, push_frame());
     EXPECT_CALL(goal_candidate_rules, push_frame());
@@ -107,5 +108,6 @@ TEST_F(PnsFrameHubTest, PoppingAFramePopsEveryStoreInTheReverseOrder) {
     EXPECT_CALL(goal_candidate_rules, pop_frame());
     EXPECT_CALL(goal_expr, pop_frame());
     EXPECT_CALL(solver_frame_depth, pop_frame());
+    EXPECT_CALL(lineages, pop_frame());
     hub.pop_frame();
 }

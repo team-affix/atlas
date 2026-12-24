@@ -21,7 +21,6 @@
 #include "infrastructure/dbuct_unit_goals.hpp"
 #include "infrastructure/expr_pool.hpp"
 #include "infrastructure/globalizer.hpp"
-#include "infrastructure/lineage_pool.hpp"
 #include "infrastructure/pns_active_goals.hpp"
 #include "infrastructure/pns_binding_log.hpp"
 #include "infrastructure/pns_binding_owners.hpp"
@@ -31,6 +30,7 @@
 #include "infrastructure/pns_goal_nogood_eliminations.hpp"
 #include "infrastructure/pns_goal_statistics_frame_hub.hpp"
 #include "infrastructure/pns_head_elimination_counts.hpp"
+#include "infrastructure/pns_lineage_pool.hpp"
 #include "infrastructure/pns_path_cursor.hpp"
 #include "infrastructure/pns_representative_collector.hpp"
 #include "infrastructure/pns_resolution_nodes.hpp"
@@ -55,10 +55,11 @@ using local_pool_t = pool_allocator<local_bind_map_t>;
 using mhu_t = dbuct_mhu_elimination_generator<
     local_bind_map_t, shared_bind_map_t, shared_bind_map_t, local_pool_t, local_pool_t, local_pool_t,
     dbuct_bind_map_factory<globalizer>, unifier<globalizer, local_bind_map_t>,
-    unifier_factory<globalizer, local_bind_map_t>, lineage_pool, expr_pool, globalizer, dbuct_goal_candidate_rules>;
+    unifier_factory<globalizer, local_bind_map_t>, pns_lineage_pool, expr_pool, globalizer, dbuct_goal_candidate_rules>;
 using collector_t = pns_representative_collector<shared_bind_map_t, globalizer>;
 using index_t = pns_shared_representatives<dbuct_goal_exprs, collector_t>;
 using hub_t = pns_frame_hub<
+    pns_lineage_pool, pns_lineage_pool,
     solver_frame_depth_tracker, solver_frame_depth_tracker,
     dbuct_goal_exprs, dbuct_goal_exprs,
     dbuct_goal_candidate_rules, dbuct_goal_candidate_rules,
@@ -92,7 +93,7 @@ struct PnsFrameRoundTripIntegrationTest : public ::testing::Test {
     dbuct_bind_map_factory<globalizer> local_factory{globals};
     local_pool_t local_pool;
     unifier_factory<globalizer, local_bind_map_t> unifiers{globals};
-    lineage_pool lineages;
+    pns_lineage_pool lineages;
     ra_rule_id_set_factory rule_sets;
     solver_frame_depth_tracker depth;
     dbuct_goal_exprs goal_exprs;
@@ -116,10 +117,11 @@ struct PnsFrameRoundTripIntegrationTest : public ::testing::Test {
     pns_head_elimination_counts counts;
     collector_t collector{shared, globals};
     index_t index{goal_exprs, collector};
-    hub_t hub{depth, depth, goal_exprs, goal_exprs, candidates, candidates, chosen, chosen, units, units,
-              offsets, offsets, allocator, allocator, backlog, backlog, active_goals, active_goals, shared, shared,
-              binding_log, binding_log, mhu, mhu, owners, owners, nodes, nodes, unifications, unifications, clashes,
-              clashes, nogood_eliminations, nogood_eliminations, turns, turns, decisions, decisions, cursor, cursor};
+    hub_t hub{lineages, lineages, depth, depth, goal_exprs, goal_exprs, candidates, candidates, chosen, chosen, units,
+              units, offsets, offsets, allocator, allocator, backlog, backlog, active_goals, active_goals, shared,
+              shared, binding_log, binding_log, mhu, mhu, owners, owners, nodes, nodes, unifications, unifications,
+              clashes, clashes, nogood_eliminations, nogood_eliminations, turns, turns, decisions, decisions, cursor,
+              cursor};
     statistics_hub_t statistics_hub{hub, hub, counts, counts, index, index};
 
     // State before the frame: goal p(X) is active with one linked candidate p(a), whose head is in MHU, and which
@@ -150,6 +152,7 @@ struct PnsFrameRoundTripIntegrationTest : public ::testing::Test {
     // Changes every store, as one turn does.
     void change_every_store() {
         const uint32_t x_key = globals.globalize(0, 0);
+        lineages.make_resolution_lineage(goal, rule_id{1});
         mhu.remove_head(candidate);
         offsets.unset(candidate);
         candidates.unlink_goal_candidate(goal, rule_id{0});
@@ -179,6 +182,8 @@ struct PnsFrameRoundTripIntegrationTest : public ::testing::Test {
 
     void expect_state_before_the_frame() {
         EXPECT_EQ(depth.solver_frame_depth(), base_depth);
+        EXPECT_EQ(lineages.find_resolution_lineage(goal, rule_id{0}), candidate);
+        EXPECT_EQ(lineages.find_resolution_lineage(goal, rule_id{1}), nullptr);
         EXPECT_EQ(goal_exprs.get(goal), (framed_expr{goal_expr, 0}));
         EXPECT_THROW((void)goal_exprs.get(inner_goal), std::out_of_range);
         EXPECT_TRUE(candidates.get(goal).contains(rule_id{0}));

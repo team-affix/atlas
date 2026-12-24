@@ -1,8 +1,6 @@
 #ifndef PNS_GOAL_CLASHES_HPP
 #define PNS_GOAL_CLASHES_HPP
 
-#include <deque>
-#include <stack>
 #include <unordered_map>
 #include <vector>
 #include "value_objects/lineage.hpp"
@@ -20,16 +18,13 @@ struct pns_goal_clashes {
     void pop_frame();
 
 private:
-    struct frame {
-        std::vector<const goal_lineage*> added_to_;
-    };
-
     using list_t = std::vector<pns_clash>;
     using map_t = std::unordered_map<const goal_lineage*, list_t>;
 
     map_t clashes_;
     list_t none_;
-    std::stack<frame> frame_stack_;
+    std::vector<const goal_lineage*> added_to_;
+    std::vector<size_t> frame_starts_;
 };
 
 #endif

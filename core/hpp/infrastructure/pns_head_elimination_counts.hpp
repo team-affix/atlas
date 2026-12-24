@@ -1,7 +1,6 @@
 #ifndef PNS_HEAD_ELIMINATION_COUNTS_HPP
 #define PNS_HEAD_ELIMINATION_COUNTS_HPP
 
-#include <stack>
 #include <unordered_map>
 #include <vector>
 #include "value_objects/lineage.hpp"
@@ -22,17 +21,14 @@ struct pns_head_elimination_counts {
     void pop_frame();
 
 private:
-    struct frame {
-        std::vector<pns_candidate_counts_assign> assigns_;
-    };
-
     using map_t = std::unordered_map<const goal_lineage*, pns_candidate_counts>;
 
     void assign(const goal_lineage* gl, pns_candidate_counts counts);
     void undo_action(const pns_candidate_counts_assign& action);
 
     map_t counts_;
-    std::stack<frame> frame_stack_;
+    std::vector<pns_candidate_counts_assign> assigns_;
+    std::vector<size_t> frame_starts_;
 };
 
 #endif

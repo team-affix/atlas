@@ -65,8 +65,11 @@ constrained goal by two of them:
   many other active goals reach the same representative.
 
 The chosen goal has the lowest fraction ÷ (1 + degree). A tie goes to the goal listed first: the active goals
-(`pns_active_goals`) are listed by lineage address, and Gallium never trims its lineage pool, so the same goals always
-list in the same order and the choice still depends only on the path. **(unconfirmed)** This is close to the dom/deg
+(`pns_active_goals`) are listed by lineage address, and Gallium's lineage pool (`pns_lineage_pool`) keeps every goal
+lineage for the whole run, so the same goals always list in the same order and the choice still depends only on the
+path. Resolution lineages are not all kept: popping a frame forgets the ones first made since it was pushed, unless an
+interned path node holds them (`pns_lineage_pinning_path_interner` pins a node's resolution as it interns it). Most of
+them are candidates eliminated at activation, so without this the pool would grow with every candidate ever activated. **(unconfirmed)** This is close to the dom/deg
 rule of CSP solving (smallest domain over degree), with the domain taken relative to its original size.
 
 Each statistic is kept by its own tracker, updated as the search goes rather than recomputed for each choice:

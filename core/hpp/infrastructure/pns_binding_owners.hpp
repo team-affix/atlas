@@ -2,8 +2,6 @@
 #define PNS_BINDING_OWNERS_HPP
 
 #include <cstdint>
-#include <deque>
-#include <stack>
 #include <unordered_map>
 #include <vector>
 #include "value_objects/pns_path.hpp"
@@ -20,14 +18,11 @@ struct pns_binding_owners {
     void pop_frame();
 
 private:
-    struct frame {
-        std::vector<uint32_t> recorded_keys_;
-    };
-
     using map_t = std::unordered_map<uint32_t, const pns_path*>;
 
     map_t owners_;
-    std::stack<frame> frame_stack_;
+    std::vector<uint32_t> recorded_keys_;
+    std::vector<size_t> frame_starts_;
 };
 
 #endif

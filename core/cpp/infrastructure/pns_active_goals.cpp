@@ -1,10 +1,10 @@
 #include "infrastructure/pns_active_goals.hpp"
-#include <deque>
 #include "debug_assert.hpp"
 
 pns_active_goals::pns_active_goals()
     : goals_()
-    , frame_stack_(std::deque<frame>{frame{}}) {}
+    , actions_()
+    , frame_starts_() {}
 
 void pns_active_goals::insert_active_goal(const goal_lineage* gl) {
     const bool inserted = goals_.insert(gl).second;
@@ -31,19 +31,21 @@ const std::set<const goal_lineage*>& pns_active_goals::list_active_goals() const
 }
 
 void pns_active_goals::push_frame() {
-    frame_stack_.push(frame{});
+    frame_starts_.push_back(actions_.size());
 }
 
 void pns_active_goals::pop_frame() {
-    DEBUG_ASSERT(frame_stack_.size() > 1);
-    frame current = std::move(frame_stack_.top());
-    frame_stack_.pop();
-    for (auto it = current.actions_.rbegin(); it != current.actions_.rend(); ++it)
-        undo_action(*it);
+    DEBUG_ASSERT(!frame_starts_.empty());
+    const size_t frame_start = frame_starts_.back();
+    while (actions_.size() > frame_start) {
+        undo_action(actions_.back());
+        actions_.pop_back();
+    }
+    frame_starts_.pop_back();
 }
 
 void pns_active_goals::log(pns_active_goals_action action) {
-    frame_stack_.top().actions_.push_back(std::move(action));
+    actions_.push_back(std::move(action));
 }
 
 void pns_active_goals::undo_action(const pns_active_goals_action& action) {

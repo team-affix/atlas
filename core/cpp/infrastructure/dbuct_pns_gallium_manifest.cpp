@@ -50,7 +50,8 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
     , mhu_(tracking_binder_, shared_bind_map_, lineage_pool_, expr_pool_, globalizer_,
            local_bind_map_pool_, local_bind_map_pool_, local_bind_map_pool_,
            local_bind_map_factory_, unifier_factory_, goal_candidate_rules_)
-    , hub_(solver_frame_depth_tracker_, solver_frame_depth_tracker_,
+    , hub_(lineage_pool_, lineage_pool_,
+           solver_frame_depth_tracker_, solver_frame_depth_tracker_,
            goal_exprs_, goal_exprs_,
            goal_candidate_rules_, goal_candidate_rules_,
            chosen_goal_candidates_, chosen_goal_candidates_,
@@ -126,7 +127,8 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
     , path_resolutions_collector_(path_cursor_)
     , nogood_child_finder_(goal_candidate_rules_, lineage_pool_, path_cursor_, path_pool_, nogood_store_)
     , nogood_filter_(nogood_child_finder_, mhu_, candidate_deactivator_, goal_nogood_eliminations_)
-    , path_advancer_(path_cursor_, path_pool_, path_pool_, frontier_budget_, path_cursor_)
+    , pinning_interner_(lineage_pool_, path_pool_)
+    , path_advancer_(path_cursor_, path_pool_, pinning_interner_, frontier_budget_, path_cursor_)
     , rule_chooser_(dbuct_.chooser)
     , goal_chooser_(active_goals_, head_elimination_counts_, shared_degree_finder_)
     , turn_taker_(goal_chooser_, nogood_filter_, conflict_goal_recorder_, statistics_hub_, goal_candidate_rules_,

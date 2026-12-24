@@ -20,11 +20,12 @@
 #include "infrastructure/dbuct_mhu_elimination_generator.hpp"
 #include "infrastructure/expr_pool.hpp"
 #include "infrastructure/globalizer.hpp"
-#include "infrastructure/lineage_pool.hpp"
 #include "infrastructure/pns_conflict_goal_recorder.hpp"
 #include "infrastructure/pns_decision_counter.hpp"
 #include "infrastructure/pns_frontier_budget.hpp"
 #include "infrastructure/pns_goal_nogood_eliminations.hpp"
+#include "infrastructure/pns_lineage_pinning_path_interner.hpp"
+#include "infrastructure/pns_lineage_pool.hpp"
 #include "infrastructure/pns_nogood_child_finder.hpp"
 #include "infrastructure/pns_nogood_filter.hpp"
 #include "infrastructure/pns_nogood_store.hpp"
@@ -61,17 +62,18 @@ using local_pool_t = pool_allocator<local_bind_map_t>;
 using mhu_t = dbuct_mhu_elimination_generator<
     local_bind_map_t, shared_bind_map_t, shared_bind_map_t, local_pool_t, local_pool_t, local_pool_t,
     dbuct_bind_map_factory<globalizer>, unifier<globalizer, local_bind_map_t>,
-    unifier_factory<globalizer, local_bind_map_t>, lineage_pool, expr_pool, globalizer, dbuct_goal_candidate_rules>;
+    unifier_factory<globalizer, local_bind_map_t>, pns_lineage_pool, expr_pool, globalizer, dbuct_goal_candidate_rules>;
 using candidate_deactivator_t = candidate_deactivator<dbuct_candidate_frame_offsets, dbuct_goal_candidate_rules>;
-using nogood_child_finder_t = pns_nogood_child_finder<dbuct_goal_candidate_rules, lineage_pool, pns_path_cursor,
+using nogood_child_finder_t = pns_nogood_child_finder<dbuct_goal_candidate_rules, pns_lineage_pool, pns_path_cursor,
                                                       pns_path_pool, pns_nogood_store>;
 using nogood_filter_t = pns_nogood_filter<nogood_child_finder_t, mhu_t, candidate_deactivator_t,
                                           pns_goal_nogood_eliminations>;
 using conflict_recorder_t = pns_conflict_goal_recorder<conflict_detector<dbuct_goal_candidate_rules>>;
-using advancer_t = pns_path_advancer<pns_path_cursor, pns_path_pool, pns_path_pool, pns_frontier_budget,
+using pinning_interner_t = pns_lineage_pinning_path_interner<pns_lineage_pool, pns_path_pool>;
+using advancer_t = pns_path_advancer<pns_path_cursor, pns_path_pool, pinning_interner_t, pns_frontier_budget,
                                      pns_path_cursor>;
 using turn_taker_t = pns_turn_taker<NiceMock<MockChooseGoal>, nogood_filter_t, conflict_recorder_t,
-                                    solver_frame_depth_tracker, dbuct_goal_candidate_rules, lineage_pool,
+                                    solver_frame_depth_tracker, dbuct_goal_candidate_rules, pns_lineage_pool,
                                     NiceMock<MockChooseOption>, advancer_t, pns_decision_counter,
                                     solver_frame_depth_tracker, pns_decision_counter, pns_turn_records>;
 
@@ -83,7 +85,7 @@ struct PnsTurnIntegrationTest : public ::testing::Test {
     dbuct_bind_map_factory<globalizer> local_factory{globals};
     local_pool_t local_pool;
     unifier_factory<globalizer, local_bind_map_t> unifiers{globals};
-    lineage_pool lineages;
+    pns_lineage_pool lineages;
     ra_rule_id_set_factory rule_sets;
     dbuct_goal_candidate_rules candidates{rule_sets};
     dbuct_candidate_frame_offsets offsets;
@@ -102,7 +104,8 @@ struct PnsTurnIntegrationTest : public ::testing::Test {
     candidate_deactivator_t deactivator{offsets, candidates};
     nogood_child_finder_t nogood_child_finder{candidates, lineages, cursor, paths, nogoods};
     nogood_filter_t filter{nogood_child_finder, mhu, deactivator, nogood_eliminations};
-    advancer_t advancer{cursor, paths, paths, budget, cursor};
+    pinning_interner_t pinning_interner{lineages, paths};
+    advancer_t advancer{cursor, paths, pinning_interner, budget, cursor};
     NiceMock<MockChooseGoal> goal_chooser;
     NiceMock<MockChooseOption> option_chooser;
     turn_taker_t turn_taker{goal_chooser, filter, conflict_recorder, depth, candidates, lineages, option_chooser,

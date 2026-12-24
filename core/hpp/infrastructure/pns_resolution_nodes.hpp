@@ -2,8 +2,6 @@
 #define PNS_RESOLUTION_NODES_HPP
 
 #include <cstddef>
-#include <deque>
-#include <stack>
 #include <unordered_map>
 #include <vector>
 #include "value_objects/lineage.hpp"
@@ -22,14 +20,11 @@ struct pns_resolution_nodes {
     void pop_frame();
 
 private:
-    struct frame {
-        std::vector<const resolution_lineage*> recorded_resolutions_;
-    };
-
     using map_t = std::unordered_map<const resolution_lineage*, const pns_path*>;
 
     map_t nodes_;
-    std::stack<frame> frame_stack_;
+    std::vector<const resolution_lineage*> recorded_resolutions_;
+    std::vector<size_t> frame_starts_;
 };
 
 #endif

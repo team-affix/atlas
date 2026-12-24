@@ -3,11 +3,12 @@
 pns_goal_clashes::pns_goal_clashes()
     : clashes_()
     , none_()
-    , frame_stack_(std::deque<frame>{frame{}}) {}
+    , added_to_()
+    , frame_starts_() {}
 
 void pns_goal_clashes::add_clash(const goal_lineage* gl, pns_clash clash) {
     clashes_[gl].push_back(clash);
-    frame_stack_.top().added_to_.push_back(gl);
+    added_to_.push_back(gl);
 }
 
 const std::vector<pns_clash>& pns_goal_clashes::get_clashes(const goal_lineage* gl) const {
@@ -18,18 +19,18 @@ const std::vector<pns_clash>& pns_goal_clashes::get_clashes(const goal_lineage* 
 }
 
 void pns_goal_clashes::push_frame() {
-    frame_stack_.push(frame{});
+    frame_starts_.push_back(added_to_.size());
 }
 
 void pns_goal_clashes::pop_frame() {
-    DEBUG_ASSERT(frame_stack_.size() > 1);
-    const std::vector<const goal_lineage*>& added_to = frame_stack_.top().added_to_;
-    for (auto it = added_to.rbegin(); it != added_to.rend(); ++it) {
-        list_t& clashes = clashes_.at(*it);
+    DEBUG_ASSERT(!frame_starts_.empty());
+    const size_t frame_start = frame_starts_.back();
+    while (added_to_.size() > frame_start) {
+        list_t& clashes = clashes_.at(added_to_.back());
         clashes.pop_back();
-        if (!clashes.empty())
-            continue;
-        clashes_.erase(*it);
+        if (clashes.empty())
+            clashes_.erase(added_to_.back());
+        added_to_.pop_back();
     }
-    frame_stack_.pop();
+    frame_starts_.pop_back();
 }
