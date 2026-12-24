@@ -1,16 +1,17 @@
 #include <stdexcept>
-#include <vector>
+#include <set>
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 #include "infrastructure/pns_constrained_goal_chooser.hpp"
 
 using ::testing::NiceMock;
 using ::testing::Return;
+using ::testing::ReturnRef;
 
 namespace {
 
-struct MockListInActivationOrder {
-    MOCK_METHOD(std::vector<const goal_lineage*>, list_in_activation_order, (), (const));
+struct MockListActiveGoals {
+    MOCK_METHOD(const std::set<const goal_lineage*>&, list_active_goals, (), (const));
 };
 
 struct MockFindSurvivorFraction {
@@ -21,19 +22,22 @@ struct MockFindSharedDegree {
     MOCK_METHOD(size_t, find_shared_degree, (const goal_lineage*), (const));
 };
 
+using goal_set_t = std::set<const goal_lineage*>;
+
 struct PnsConstrainedGoalChooserTest : public ::testing::Test {
-    goal_lineage first_activated{.parent = nullptr, .idx = 0};
-    goal_lineage second_activated{.parent = nullptr, .idx = 1};
-    NiceMock<MockListInActivationOrder> goals;
+    goal_lineage goal_a{.parent = nullptr, .idx = 0};
+    goal_lineage goal_b{.parent = nullptr, .idx = 1};
+    goal_set_t listed{&goal_a, &goal_b};
+    goal_set_t none{};
+    NiceMock<MockListActiveGoals> goals;
     NiceMock<MockFindSurvivorFraction> fractions;
     NiceMock<MockFindSharedDegree> degrees;
-    pns_constrained_goal_chooser<NiceMock<MockListInActivationOrder>, NiceMock<MockFindSurvivorFraction>,
+    pns_constrained_goal_chooser<NiceMock<MockListActiveGoals>, NiceMock<MockFindSurvivorFraction>,
                                  NiceMock<MockFindSharedDegree>>
         chooser{goals, fractions, degrees};
 
     PnsConstrainedGoalChooserTest() {
-        ON_CALL(goals, list_in_activation_order())
-            .WillByDefault(Return(std::vector<const goal_lineage*>{&first_activated, &second_activated}));
+        ON_CALL(goals, list_active_goals()).WillByDefault(ReturnRef(listed));
     }
 
     void stat(const goal_lineage* gl, double fraction, size_t degree) {
@@ -45,30 +49,30 @@ struct PnsConstrainedGoalChooserTest : public ::testing::Test {
 }
 
 TEST_F(PnsConstrainedGoalChooserTest, TheGoalWithFewerSurvivingCandidatesIsChosen) {
-    stat(&first_activated, 0.5, 0);
-    stat(&second_activated, 0.25, 0);
-    EXPECT_EQ(chooser.choose_goal(), &second_activated);
+    stat(&goal_a, 0.5, 0);
+    stat(&goal_b, 0.25, 0);
+    EXPECT_EQ(chooser.choose_goal(), &goal_b);
 }
 
 TEST_F(PnsConstrainedGoalChooserTest, SharingMoreRepresentativesMakesAGoalMoreConstrained) {
-    stat(&first_activated, 0.5, 0);
-    stat(&second_activated, 0.5, 1);
-    EXPECT_EQ(chooser.choose_goal(), &second_activated);
+    stat(&goal_a, 0.5, 1);
+    stat(&goal_b, 0.5, 0);
+    EXPECT_EQ(chooser.choose_goal(), &goal_a);
 }
 
 TEST_F(PnsConstrainedGoalChooserTest, TheFractionIsDividedByOnePlusTheDegree) {
-    stat(&first_activated, 0.3, 0);
-    stat(&second_activated, 1.0, 3);
-    EXPECT_EQ(chooser.choose_goal(), &second_activated);
+    stat(&goal_a, 0.3, 0);
+    stat(&goal_b, 1.0, 3);
+    EXPECT_EQ(chooser.choose_goal(), &goal_b);
 }
 
-TEST_F(PnsConstrainedGoalChooserTest, ATieGoesToTheGoalActivatedFirst) {
-    stat(&first_activated, 0.5, 1);
-    stat(&second_activated, 0.5, 1);
-    EXPECT_EQ(chooser.choose_goal(), &first_activated);
+TEST_F(PnsConstrainedGoalChooserTest, ATieGoesToTheGoalListedFirst) {
+    stat(&goal_a, 0.5, 1);
+    stat(&goal_b, 0.5, 1);
+    EXPECT_EQ(chooser.choose_goal(), *listed.begin());
 }
 
 TEST_F(PnsConstrainedGoalChooserTest, ChoosingAmongNoGoalsBreaksTheInvariant) {
-    ON_CALL(goals, list_in_activation_order()).WillByDefault(Return(std::vector<const goal_lineage*>{}));
+    ON_CALL(goals, list_active_goals()).WillByDefault(ReturnRef(none));
     EXPECT_THROW(chooser.choose_goal(), std::logic_error);
 }

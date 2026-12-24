@@ -2,41 +2,40 @@
 #define PNS_CONSTRAINED_GOAL_CHOOSER_HPP
 
 #include <cstddef>
-#include <vector>
 #include "value_objects/lineage.hpp"
 #include "debug_assert.hpp"
 
 // Chooses the most constrained active goal: the lowest fraction of its candidates surviving head unification, divided
-// by one plus its shared degree (how many other goals reach its representatives). Ties go to the goal activated first.
-template<typename IListInActivationOrder, typename IFindSurvivorFraction, typename IFindSharedDegree>
+// by one plus its shared degree (how many other goals reach its representatives). Ties go to the goal listed first.
+template<typename IListActiveGoals, typename IFindSurvivorFraction, typename IFindSharedDegree>
 struct pns_constrained_goal_chooser {
-    pns_constrained_goal_chooser(IListInActivationOrder& list_in_activation_order,
+    pns_constrained_goal_chooser(IListActiveGoals& list_active_goals,
                                  IFindSurvivorFraction& find_survivor_fraction,
                                  IFindSharedDegree& find_shared_degree);
     const goal_lineage* choose_goal() const;
 
 private:
-    IListInActivationOrder& list_in_activation_order_;
+    IListActiveGoals& list_active_goals_;
     IFindSurvivorFraction& find_survivor_fraction_;
     IFindSharedDegree& find_shared_degree_;
 };
 
 #define PNS_CONSTRAINED_GOAL_CHOOSER_TEMPLATE \
-    template<typename IListInActivationOrder, typename IFindSurvivorFraction, typename IFindSharedDegree>
+    template<typename IListActiveGoals, typename IFindSurvivorFraction, typename IFindSharedDegree>
 #define PNS_CONSTRAINED_GOAL_CHOOSER \
-    pns_constrained_goal_chooser<IListInActivationOrder, IFindSurvivorFraction, IFindSharedDegree>
+    pns_constrained_goal_chooser<IListActiveGoals, IFindSurvivorFraction, IFindSharedDegree>
 
 PNS_CONSTRAINED_GOAL_CHOOSER_TEMPLATE
-PNS_CONSTRAINED_GOAL_CHOOSER::pns_constrained_goal_chooser(IListInActivationOrder& list_in_activation_order,
+PNS_CONSTRAINED_GOAL_CHOOSER::pns_constrained_goal_chooser(IListActiveGoals& list_active_goals,
                                                            IFindSurvivorFraction& find_survivor_fraction,
                                                            IFindSharedDegree& find_shared_degree)
-    : list_in_activation_order_(list_in_activation_order)
+    : list_active_goals_(list_active_goals)
     , find_survivor_fraction_(find_survivor_fraction)
     , find_shared_degree_(find_shared_degree) {}
 
 PNS_CONSTRAINED_GOAL_CHOOSER_TEMPLATE
 const goal_lineage* PNS_CONSTRAINED_GOAL_CHOOSER::choose_goal() const {
-    const std::vector<const goal_lineage*> goals = list_in_activation_order_.list_in_activation_order();
+    const auto& goals = list_active_goals_.list_active_goals();
     DEBUG_ASSERT(!goals.empty());
     const goal_lineage* chosen = nullptr;
     double chosen_score = 0;
