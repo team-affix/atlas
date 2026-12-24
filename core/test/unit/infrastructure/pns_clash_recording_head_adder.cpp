@@ -50,6 +50,7 @@ TEST_F(PnsClashRecordingHeadAdderTest, AHeadThatIsAddedRecordsNoClash) {
 
 TEST_F(PnsClashRecordingHeadAdderTest, AHeadThatCannotBeAddedRecordsItsClashAndTheCurrentNodeAgainstItsGoal) {
     ON_CALL(heads, try_add_head(&candidate, goal_fe, head_fe)).WillByDefault(Return(false));
-    EXPECT_CALL(clashes, add_clash(&goal, (pns_clash{.goal = goal_fe, .head = head_fe, .node = &node})));
+    const pns_clash clash{.unification = {.goal = goal_fe, .head = head_fe}, .node = &node};
+    EXPECT_CALL(clashes, add_clash(&goal, clash));
     EXPECT_FALSE(adder.try_add_head(&candidate, goal_fe, head_fe));
 }

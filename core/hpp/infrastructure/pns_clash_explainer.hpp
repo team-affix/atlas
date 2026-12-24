@@ -51,7 +51,7 @@ std::vector<uint32_t> PNS_CLASH_EXPLAINER::explain(const pns_clash& clash) {
     set_horizon_.set_horizon(clash.node);
     clear_scratch_bindings_.clear_bindings();
     clear_reads_.clear_reads();
-    auto unification = unify_.unify(clash.goal, clash.head);
+    auto unification = unify_.unify(clash.unification.goal, clash.unification.head);
     while (!unification.done()) {
         unification.resume();
         if (!unification.has_yield())

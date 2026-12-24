@@ -64,7 +64,8 @@ struct PnsConflictAnalysisIntegrationTest : public ::testing::Test {
         owners.record_owner(2, decision_d);
         turns.record_turn(decision_d, pns_turn_record{.options = {&d1, &d2}, .turn_count = 2, .decision_count = 2});
 
-        clashes.add_clash(&g, pns_clash{.goal = {&p_x, 0}, .head = {&p_b, 0}, .node = decision_d});
+        clashes.add_clash(&g, pns_clash{.unification = {.goal = {&p_x, 0}, .head = {&p_b, 0}},
+                                          .node = decision_d});
         propagation_p = paths.intern_path(decision_d, &c2);
         resolution_nodes.record_node(&c2, propagation_p);
         unifications.record_unification(propagation_p,
@@ -72,7 +73,8 @@ struct PnsConflictAnalysisIntegrationTest : public ::testing::Test {
         shared.bind(1, {&b, 0});
         owners.record_owner(1, propagation_p);
 
-        clashes.add_clash(&h, pns_clash{.goal = {&q_y, 0}, .head = {&q_a, 0}, .node = propagation_p});
+        clashes.add_clash(&h, pns_clash{.unification = {.goal = {&q_y, 0}, .head = {&q_a, 0}},
+                                          .node = propagation_p});
     }
 
     test_functors functors;
@@ -141,7 +143,8 @@ TEST_F(PnsConflictAnalysisIntegrationTest, AForcedResolutionIsBlamedOnTheDecisio
 // d's unification bound Z to X's value a, already dereferenced, so the binding of Z leads back to e only through the
 // shared binding of X that d's unification read.
 TEST_F(PnsConflictAnalysisIntegrationTest, ABindingADecisionDereferencedIsAlsoBlamedOnTheDecisionsBehindWhatItRead) {
-    clashes.add_clash(&k, pns_clash{.goal = {&r_z, 0}, .head = {&r_b, 0}, .node = propagation_p});
+    clashes.add_clash(&k, pns_clash{.unification = {.goal = {&r_z, 0}, .head = {&r_b, 0}},
+                                    .node = propagation_p});
     EXPECT_EQ(finder.find_conflict_set(&k).decisions, (std::set<const pns_path*>{decision_e, decision_d}));
 }
 

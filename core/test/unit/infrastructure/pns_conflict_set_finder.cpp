@@ -71,7 +71,7 @@ struct PnsConflictSetFinderTest : public ::testing::Test {
 
     expr goal_expr{expr::var{0}};
     expr head_expr{expr::functor{1, {}}};
-    pns_clash clash{.goal = {&goal_expr, 0}, .head = {&head_expr, 4}};
+    pns_clash clash{.unification = {.goal = {&goal_expr, 0}, .head = {&head_expr, 4}}};
     std::vector<pns_clash> no_clashes{};
     std::vector<pns_clash> one_clash{clash};
     std::vector<const pns_path*> no_nogoods{};

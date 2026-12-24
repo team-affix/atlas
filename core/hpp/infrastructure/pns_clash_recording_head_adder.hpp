@@ -36,7 +36,7 @@ PNS_CLASH_RECORDING_HEAD_ADDER_TEMPLATE
 bool PNS_CLASH_RECORDING_HEAD_ADDER::try_add_head(const resolution_lineage* rl, framed_expr goal, framed_expr head) {
     if (try_add_head_.try_add_head(rl, goal, head))
         return true;
-    add_clash_.add_clash(rl->parent, pns_clash{.goal = goal, .head = head, .node = get_current_path_.current()});
+    add_clash_.add_clash(rl->parent, pns_clash{.unification = {.goal = goal, .head = head}, .node = get_current_path_.current()});
     return false;
 }
 

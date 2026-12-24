@@ -9,8 +9,8 @@ struct PnsGoalClashesTest : public ::testing::Test {
     expr head_expr{expr::var{1}};
     goal_lineage goal{.parent = nullptr, .idx = 0};
     goal_lineage other_goal{.parent = nullptr, .idx = 1};
-    pns_clash first{.goal = {&goal_expr, 0}, .head = {&head_expr, 4}};
-    pns_clash second{.goal = {&goal_expr, 0}, .head = {&head_expr, 9}};
+    pns_clash first{.unification = {.goal = {&goal_expr, 0}, .head = {&head_expr, 4}}};
+    pns_clash second{.unification = {.goal = {&goal_expr, 0}, .head = {&head_expr, 9}}};
     pns_goal_clashes clashes{};
 };
 

@@ -39,7 +39,9 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
     , goal_nogood_eliminations_()
     , turn_records_()
     , head_elimination_counts_()
-    , shared_representatives_(goal_exprs_, shared_bind_map_, globalizer_)
+    , representative_collector_(shared_bind_map_, globalizer_)
+    , shared_representatives_(goal_exprs_, representative_collector_)
+    , shared_degree_finder_(shared_representatives_, shared_representatives_)
     , tracking_active_goals_(active_goals_, shared_representatives_, shared_representatives_, active_goals_)
     , owner_recording_binder_(path_cursor_, binding_owners_, shared_bind_map_)
     , tracking_binder_(owner_recording_binder_, shared_representatives_)
@@ -92,8 +94,8 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
     , candidate_counting_activator_(head_elimination_counts_, candidate_activator_)
     , elimination_router_(goal_candidate_rules_, active_goals_, elimination_backlog_,
                           head_elimination_counting_deactivator_)
-    , clash_recording_router_(goal_exprs_, database, candidate_frame_offsets_, elimination_router_, path_cursor_,
-                              goal_clashes_)
+    , unification_finder_(goal_exprs_, database, candidate_frame_offsets_)
+    , clash_recording_router_(unification_finder_, elimination_router_, path_cursor_, goal_clashes_)
     , get_unit_resolution_(goal_candidate_rules_, lineage_pool_)
     , make_initial_goal_lineage_(lineage_pool_)
     , initial_goal_activator_(initial_goals, make_initial_goal_lineage_, goal_exprs_, goal_candidate_rules_,
@@ -123,11 +125,11 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
                      candidate_deactivator_, goal_nogood_eliminations_)
     , path_advancer_(path_cursor_, path_pool_, path_pool_, frontier_budget_, path_cursor_)
     , rule_chooser_(dbuct_.chooser)
-    , goal_chooser_(active_goals_, head_elimination_counts_, shared_representatives_)
+    , goal_chooser_(active_goals_, head_elimination_counts_, shared_degree_finder_)
     , turn_taker_(goal_chooser_, nogood_filter_, conflict_goal_recorder_, statistics_hub_, goal_candidate_rules_,
                   lineage_pool_, rule_chooser_, path_advancer_, decision_counter_, solver_frame_depth_tracker_,
                   decision_counter_, turn_records_)
-    , node_recorder_(goal_exprs_, database, candidate_frame_offsets_, resolution_unifications_, resolution_nodes_)
+    , node_recorder_(unification_finder_, resolution_unifications_, resolution_nodes_)
     , episode_runner_(frontier_budget_, solution_detector_, frontier_budget_, unit_goals_, get_unit_resolution_,
                       path_advancer_, turn_taker_, path_cursor_, node_recorder_, mhu_, clash_recording_router_,
                       conflict_goal_recorder_, unit_goal_detector_, unit_goals_, resolver_)

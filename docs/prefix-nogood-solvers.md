@@ -73,8 +73,10 @@ Each statistic is kept by its own tracker, updated as the search goes rather tha
 `pns_head_elimination_counts` counts each goal's candidates and survivors, and `pns_shared_representatives` keeps
 each goal's representatives and each representative's goals. Small wrappers feed them from slots the kernel already
 has: candidate activation and linking, the elimination router's deactivation, goal activation and deactivation, and
-MHU's shared-binding slot. Both undo with the turn's frames. The chooser (`pns_constrained_goal_chooser`) sees them only
-through injected capabilities, so another member of the family can swap the chooser or its statistics.
+MHU's shared-binding slot. Both undo with the turn's frames. Two single-job types sit beside the index:
+`pns_representative_collector` collects the representatives an expression reaches through the shared bindings, and
+`pns_shared_degree_finder` sums a goal's degree from the index. The chooser (`pns_constrained_goal_chooser`) sees
+them only through injected capabilities, so another member of the family can swap the chooser or its statistics.
 
 ## Conflict sets
 
@@ -84,6 +86,9 @@ The goal is to find which decisions actually caused a conflict, not just to blam
   have a `nullptr` reason.
 - Each candidate eliminated by unification keeps a pointer to the bindings it clashed with. Each candidate eliminated
   by a nogood keeps that nogood.
+- A clash (`pns_clash`) holds the goal and head that failed to unify, and the path node the search was at. Where only
+  a resolution is at hand, `pns_resolution_unification_finder` finds its goal and head: the goal's expression and the
+  rule's head at the candidate's frame offset.
 
 Nothing is computed during search beyond storing these pointers, so the overhead is constant per binding. When a
 conflict occurs, the solver walks the pointers backward to collect the responsible decisions. This costs only the

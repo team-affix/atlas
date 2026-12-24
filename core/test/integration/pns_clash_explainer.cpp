@@ -59,6 +59,8 @@ struct PnsClashExplainerIntegrationTest : public ::testing::Test {
     expr p_b_b{expr::functor{functors.id("p"), {&b, &b}}};
     expr p_y_x{expr::functor{functors.id("p"), {&y, &x}}};
     expr p_a_b{expr::functor{functors.id("p"), {&a, &b}}};
+    pns_clash f_z_against_f_b{.unification = {.goal = {&f_z, 0}, .head = {&f_b, 0}}, .node = &unrelated_owner};
+    pns_clash f_z_against_g_w{.unification = {.goal = {&f_z, 0}, .head = {&g_w, 0}}, .node = &unrelated_owner};
 };
 
 }
@@ -71,7 +73,7 @@ TEST_F(PnsClashExplainerIntegrationTest, EveryBindingOfAChainAClashWalksThroughI
     shared.bind(3, {&b, 0});
     binding_owners.record_owner(3, &unrelated_owner);
 
-    EXPECT_EQ(blamed_owners(pns_clash{.goal = {&f_z, 0}, .head = {&f_b, 0}, .node = &unrelated_owner}),
+    EXPECT_EQ(blamed_owners(f_z_against_f_b),
               (std::set<const pns_path*>{&first_owner, &second_owner}));
 }
 
@@ -79,7 +81,7 @@ TEST_F(PnsClashExplainerIntegrationTest, AClashOfFunctorsAloneBlamesNoBinding) {
     shared.bind(3, {&b, 0});
     binding_owners.record_owner(3, &unrelated_owner);
 
-    EXPECT_TRUE(blamed_owners(pns_clash{.goal = {&f_z, 0}, .head = {&g_w, 0}, .node = &unrelated_owner}).empty());
+    EXPECT_TRUE(blamed_owners(f_z_against_g_w).empty());
 }
 
 TEST_F(PnsClashExplainerIntegrationTest, ExplainingLeavesTheSharedBindingsUnchanged) {
@@ -88,7 +90,7 @@ TEST_F(PnsClashExplainerIntegrationTest, ExplainingLeavesTheSharedBindingsUnchan
     binding_owners.record_owner(2, &first_owner);
     binding_owners.record_owner(1, &second_owner);
 
-    (void)explainer.explain(pns_clash{.goal = {&f_z, 0}, .head = {&f_b, 0}, .node = &unrelated_owner});
+    (void)explainer.explain(f_z_against_f_b);
 
     ASSERT_NE(shared.find(2), nullptr);
     EXPECT_EQ(shared.find(2)->skeleton, &y);
@@ -99,12 +101,13 @@ TEST_F(PnsClashExplainerIntegrationTest, ScratchBindingsOfOneExplanationDoNotLea
     shared.bind(1, {&a, 0});
     binding_owners.record_owner(1, &second_owner);
 
-    const pns_clash binds_z_then_fails{.goal = {&p_z_a, 0}, .head = {&p_b_b, 0}, .node = &unrelated_owner};
+    const pns_clash binds_z_then_fails{.unification = {.goal = {&p_z_a, 0}, .head = {&p_b_b, 0}},
+                                       .node = &unrelated_owner};
     (void)explainer.explain(binds_z_then_fails);
     shared.bind(2, {&y, 0});
     binding_owners.record_owner(2, &first_owner);
 
-    EXPECT_EQ(blamed_owners(pns_clash{.goal = {&f_z, 0}, .head = {&f_b, 0}, .node = &unrelated_owner}),
+    EXPECT_EQ(blamed_owners(f_z_against_f_b),
               (std::set<const pns_path*>{&first_owner, &second_owner}));
 }
 
@@ -114,6 +117,8 @@ TEST_F(PnsClashExplainerIntegrationTest, BindingsMadeAfterTheClashsNodeAreNotBla
     shared.bind(1, {&b, 0});
     binding_owners.record_owner(1, &second_owner);
 
-    EXPECT_EQ(blamed_owners(pns_clash{.goal = {&p_y_x, 0}, .head = {&p_a_b, 0}, .node = &first_owner}),
+    const pns_clash p_y_x_against_p_a_b{.unification = {.goal = {&p_y_x, 0}, .head = {&p_a_b, 0}},
+                                        .node = &first_owner};
+    EXPECT_EQ(blamed_owners(p_y_x_against_p_a_b),
               (std::set<const pns_path*>{&first_owner}));
 }

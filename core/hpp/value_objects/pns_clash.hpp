@@ -2,14 +2,13 @@
 #define PNS_CLASH_HPP
 
 #include <compare>
-#include "value_objects/framed_expr.hpp"
 #include "value_objects/pns_path.hpp"
+#include "value_objects/pns_resolution_unification.hpp"
 
-// A candidate eliminated by unification: its goal and its head, which do not unify under the shared bindings made
-// up to the path node the search was at.
+// A candidate eliminated by unification: the goal and head it would have unified, which do not unify under the shared
+// bindings made up to the path node the search was at.
 struct pns_clash {
-    framed_expr goal;
-    framed_expr head;
+    pns_resolution_unification unification;
     const pns_path* node;
     auto operator<=>(const pns_clash&) const = default;
 };

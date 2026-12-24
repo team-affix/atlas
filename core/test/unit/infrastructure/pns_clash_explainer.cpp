@@ -47,7 +47,7 @@ struct PnsClashExplainerTest : public ::testing::Test {
     expr goal_expr{expr::var{0}};
     expr head_expr{expr::functor{1, {}}};
     pns_path node{.parent = nullptr, .resolution = nullptr, .depth = 1};
-    pns_clash clash{.goal = {&goal_expr, 0}, .head = {&head_expr, 6}, .node = &node};
+    pns_clash clash{.unification = {.goal = {&goal_expr, 0}, .head = {&head_expr, 6}}, .node = &node};
     std::vector<uint32_t> reads{3, 5};
     StrictMock<MockSetHorizon> horizon;
     StrictMock<MockClearScratchBindings> scratch;
@@ -68,7 +68,7 @@ TEST_F(PnsClashExplainerTest, TheClashIsUnifiedAfreshUpToItsNodeAndTheSharedBind
         EXPECT_CALL(horizon, set_horizon(&node));
         EXPECT_CALL(scratch, clear_bindings());
         EXPECT_CALL(recorder, clear_reads());
-        EXPECT_CALL(unifier, unify(clash.goal, clash.head))
+        EXPECT_CALL(unifier, unify(clash.unification.goal, clash.unification.head))
             .WillOnce(Return(ByMove(failed_unification_binding_one_var())));
     }
     EXPECT_EQ(explainer.explain(clash), reads);
@@ -79,6 +79,6 @@ TEST_F(PnsClashExplainerTest, AClashThatUnifiesBreaksTheInvariant) {
     EXPECT_CALL(horizon, set_horizon(&node));
     EXPECT_CALL(scratch, clear_bindings());
     EXPECT_CALL(recorder, clear_reads());
-    EXPECT_CALL(unifier, unify(clash.goal, clash.head)).WillOnce(Return(ByMove(successful_unification())));
+    EXPECT_CALL(unifier, unify(clash.unification.goal, clash.unification.head)).WillOnce(Return(ByMove(successful_unification())));
     EXPECT_THROW(explainer.explain(clash), std::logic_error);
 }
