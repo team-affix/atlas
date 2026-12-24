@@ -8,7 +8,7 @@
 
 // Runs one episode from wherever the search stands, until the goals are solved, a goal is in conflict, or the
 // budget for new territory is spent before a resolution. A goal left with one candidate by unification is resolved
-// first; otherwise the oldest goal takes its turn. Each resolution advances the path and records its node, then
+// first; otherwise a goal takes its turn. Each resolution advances the path and records its node, then
 // unification eliminates candidates, and the resolution activates its subgoals.
 template<typename IResetBudget,
          typename IDetectSolution,

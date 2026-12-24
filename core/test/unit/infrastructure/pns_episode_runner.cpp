@@ -157,7 +157,7 @@ TEST_F(PnsEpisodeRunnerTest, APendingUnitGoalIsResolvedBeforeAnyTurn) {
     EXPECT_EQ(runner.run(), sim_termination::solved);
 }
 
-TEST_F(PnsEpisodeRunnerTest, WithNoUnitGoalTheOldestGoalTakesItsTurnAndTheResolutionIsRecorded) {
+TEST_F(PnsEpisodeRunnerTest, WithNoUnitGoalAGoalTakesItsTurnAndTheResolutionIsRecorded) {
     solve_after_one_resolution();
     EXPECT_CALL(advancer, advance(_)).Times(0);
     InSequence order;

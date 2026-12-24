@@ -645,7 +645,7 @@ int main(int argc, char** argv) {
 
     auto* dbuct_pns_gallium_sub = app.add_subcommand(
         "dbuct-pns-gallium",
-        "Run Gallium, the first prefix-nogood solver: oldest goal first, failed path prefixes as nogoods, "
+        "Run Gallium, the first prefix-nogood solver: most constrained goal first, failed path prefixes as nogoods, "
         "backjumping with DBUCT");
     dbuct_pns_gallium_sub->add_option("file", dbuct_pns_gallium_opts.file, "CHC input file")->required();
     dbuct_pns_gallium_sub->add_option("-g,--goal", dbuct_pns_gallium_opts.goals_str, "Goal body string, e.g. \"p(X), q(X)\"")->required();

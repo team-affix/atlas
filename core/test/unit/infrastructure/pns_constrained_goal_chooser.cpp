@@ -9,8 +9,8 @@ using ::testing::Return;
 
 namespace {
 
-struct MockListOldestFirst {
-    MOCK_METHOD(std::vector<const goal_lineage*>, list_oldest_first, (), (const));
+struct MockListInActivationOrder {
+    MOCK_METHOD(std::vector<const goal_lineage*>, list_in_activation_order, (), (const));
 };
 
 struct MockFindSurvivorFraction {
@@ -22,18 +22,18 @@ struct MockFindSharedDegree {
 };
 
 struct PnsConstrainedGoalChooserTest : public ::testing::Test {
-    goal_lineage older{.parent = nullptr, .idx = 0};
-    goal_lineage newer{.parent = nullptr, .idx = 1};
-    NiceMock<MockListOldestFirst> goals;
+    goal_lineage first_activated{.parent = nullptr, .idx = 0};
+    goal_lineage second_activated{.parent = nullptr, .idx = 1};
+    NiceMock<MockListInActivationOrder> goals;
     NiceMock<MockFindSurvivorFraction> fractions;
     NiceMock<MockFindSharedDegree> degrees;
-    pns_constrained_goal_chooser<NiceMock<MockListOldestFirst>, NiceMock<MockFindSurvivorFraction>,
+    pns_constrained_goal_chooser<NiceMock<MockListInActivationOrder>, NiceMock<MockFindSurvivorFraction>,
                                  NiceMock<MockFindSharedDegree>>
         chooser{goals, fractions, degrees};
 
     PnsConstrainedGoalChooserTest() {
-        ON_CALL(goals, list_oldest_first())
-            .WillByDefault(Return(std::vector<const goal_lineage*>{&older, &newer}));
+        ON_CALL(goals, list_in_activation_order())
+            .WillByDefault(Return(std::vector<const goal_lineage*>{&first_activated, &second_activated}));
     }
 
     void stat(const goal_lineage* gl, double fraction, size_t degree) {
@@ -45,30 +45,30 @@ struct PnsConstrainedGoalChooserTest : public ::testing::Test {
 }
 
 TEST_F(PnsConstrainedGoalChooserTest, TheGoalWithFewerSurvivingCandidatesIsChosen) {
-    stat(&older, 0.5, 0);
-    stat(&newer, 0.25, 0);
-    EXPECT_EQ(chooser.choose_goal(), &newer);
+    stat(&first_activated, 0.5, 0);
+    stat(&second_activated, 0.25, 0);
+    EXPECT_EQ(chooser.choose_goal(), &second_activated);
 }
 
 TEST_F(PnsConstrainedGoalChooserTest, SharingMoreRepresentativesMakesAGoalMoreConstrained) {
-    stat(&older, 0.5, 0);
-    stat(&newer, 0.5, 1);
-    EXPECT_EQ(chooser.choose_goal(), &newer);
+    stat(&first_activated, 0.5, 0);
+    stat(&second_activated, 0.5, 1);
+    EXPECT_EQ(chooser.choose_goal(), &second_activated);
 }
 
 TEST_F(PnsConstrainedGoalChooserTest, TheFractionIsDividedByOnePlusTheDegree) {
-    stat(&older, 0.3, 0);
-    stat(&newer, 1.0, 3);
-    EXPECT_EQ(chooser.choose_goal(), &newer);
+    stat(&first_activated, 0.3, 0);
+    stat(&second_activated, 1.0, 3);
+    EXPECT_EQ(chooser.choose_goal(), &second_activated);
 }
 
-TEST_F(PnsConstrainedGoalChooserTest, ATieGoesToTheOldestGoal) {
-    stat(&older, 0.5, 1);
-    stat(&newer, 0.5, 1);
-    EXPECT_EQ(chooser.choose_goal(), &older);
+TEST_F(PnsConstrainedGoalChooserTest, ATieGoesToTheGoalActivatedFirst) {
+    stat(&first_activated, 0.5, 1);
+    stat(&second_activated, 0.5, 1);
+    EXPECT_EQ(chooser.choose_goal(), &first_activated);
 }
 
 TEST_F(PnsConstrainedGoalChooserTest, ChoosingAmongNoGoalsBreaksTheInvariant) {
-    ON_CALL(goals, list_oldest_first()).WillByDefault(Return(std::vector<const goal_lineage*>{}));
+    ON_CALL(goals, list_in_activation_order()).WillByDefault(Return(std::vector<const goal_lineage*>{}));
     EXPECT_THROW(chooser.choose_goal(), std::logic_error);
 }

@@ -80,7 +80,7 @@
 #include "infrastructure/pns_goal_statistics_frame_hub.hpp"
 #include "infrastructure/pns_head_elimination_counting_deactivator.hpp"
 #include "infrastructure/pns_head_elimination_counts.hpp"
-#include "infrastructure/pns_oldest_goals.hpp"
+#include "infrastructure/pns_goal_ages.hpp"
 #include "infrastructure/pns_overlay_bind_map.hpp"
 #include "infrastructure/pns_owner_recording_binder.hpp"
 #include "infrastructure/pns_representative_tracking_active_goals.hpp"
@@ -127,10 +127,10 @@ struct dbuct_pns_gallium_manifest {
     using dbuct_t                    = dbuct_manifest;
 
     using shared_representatives_t   = pns_shared_representatives<goal_exprs_t, shared_bind_map_t, globalizer>;
-    using tracking_active_goals_t    = pns_representative_tracking_active_goals<pns_oldest_goals,
+    using tracking_active_goals_t    = pns_representative_tracking_active_goals<pns_goal_ages,
                                                                                 shared_representatives_t,
                                                                                 shared_representatives_t,
-                                                                                pns_oldest_goals>;
+                                                                                pns_goal_ages>;
     using owner_recording_binder_t   = pns_owner_recording_binder<pns_path_cursor, pns_binding_owners,
                                                                   shared_bind_map_t>;
     using tracking_binder_t          = pns_representative_tracking_binder<owner_recording_binder_t,
@@ -146,7 +146,7 @@ struct dbuct_pns_gallium_manifest {
     using conflict_detector_t           = conflict_detector<goal_candidate_rules_t>;
     using conflict_goal_recorder_t      = pns_conflict_goal_recorder<conflict_detector_t>;
     using unit_goal_detector_t          = unit_goal_detector<goal_candidate_rules_t>;
-    using solution_detector_t           = solution_detector<pns_oldest_goals>;
+    using solution_detector_t           = solution_detector<pns_goal_ages>;
     using goal_activator_t              = goal_activator<goal_exprs_t, goal_candidate_rules_t, tracking_active_goals_t,
                                                          candidate_frame_offsets_t, get_resolution_rule_t>;
     using goal_deactivator_t            = goal_deactivator<goal_exprs_t, goal_candidate_rules_t,
@@ -161,7 +161,7 @@ struct dbuct_pns_gallium_manifest {
                                                               goal_exprs_t, db, survivor_counting_linker_t>;
     using candidate_counting_activator_t = pns_candidate_counting_activator<pns_head_elimination_counts,
                                                                             candidate_activator_t>;
-    using elimination_router_t          = elimination_router<goal_candidate_rules_t, pns_oldest_goals,
+    using elimination_router_t          = elimination_router<goal_candidate_rules_t, pns_goal_ages,
                                                              elimination_backlog_t,
                                                              head_elimination_counting_deactivator_t>;
     using clash_recording_router_t      = pns_clash_recording_router<goal_exprs_t, db, candidate_frame_offsets_t,
@@ -218,7 +218,7 @@ struct dbuct_pns_gallium_manifest {
         candidate_frame_offsets_t, candidate_frame_offsets_t,
         frame_bump_allocator_t, frame_bump_allocator_t,
         elimination_backlog_t, elimination_backlog_t,
-        pns_oldest_goals, pns_oldest_goals,
+        pns_goal_ages, pns_goal_ages,
         shared_bind_map_t, shared_bind_map_t,
         mhu_t, mhu_t,
         pns_binding_owners, pns_binding_owners,
@@ -232,7 +232,7 @@ struct dbuct_pns_gallium_manifest {
     using statistics_hub_t  = pns_goal_statistics_frame_hub<hub_t, hub_t,
                                                             pns_head_elimination_counts, pns_head_elimination_counts,
                                                             shared_representatives_t, shared_representatives_t>;
-    using goal_chooser_t    = pns_constrained_goal_chooser<pns_oldest_goals, pns_head_elimination_counts,
+    using goal_chooser_t    = pns_constrained_goal_chooser<pns_goal_ages, pns_head_elimination_counts,
                                                            shared_representatives_t>;
     using nogood_filter_t   = pns_nogood_filter<goal_candidate_rules_t, lineage_pool, pns_path_cursor, pns_path_pool,
                                                 pns_nogood_store, mhu_t, candidate_deactivator_t,
@@ -279,7 +279,7 @@ struct dbuct_pns_gallium_manifest {
     unifier_factory_t              unifier_factory_;
     lineage_pool                   lineage_pool_;
     ra_rule_id_set_factory         ra_rule_id_set_factory_;
-    pns_oldest_goals               oldest_goals_;
+    pns_goal_ages                  goal_ages_;
     goal_exprs_t                   goal_exprs_;
     expr_querier_t                 expr_querier_;
     querier_t                      querier_;

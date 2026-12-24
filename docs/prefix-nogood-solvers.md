@@ -21,7 +21,7 @@ the order on every path, and nogoods are stored as failed path prefixes.
 
 ## Terms
 
-- **Goal age.** Goals are ordered by activation. Goals activated by one rule body are ordered by body index.
+- **Activation order.** Goals are ordered by activation. Goals activated by one rule body are ordered by body index.
 - **Unit propagation.** A goal whose other candidates were eliminated by unification with the current bindings is
   resolved immediately, as a forced resolution. That depends only on the path, so the order stays deterministic.
 - **Turn.** When no unit propagation is pending, the chosen goal is resolved (see "Goal choice"). Its candidates whose
@@ -65,8 +65,9 @@ constrained goal by two of them:
   variables, at any depth inside the functors it is bound to. A goal's degree is, summed over its representatives, how
   many other active goals reach the same representative.
 
-The chosen goal has the lowest fraction ÷ (1 + degree). Ties go to the oldest goal. **(unconfirmed)** This is close to
-the dom/deg rule of CSP solving (smallest domain over degree), with the domain taken relative to its original size.
+The chosen goal has the lowest fraction ÷ (1 + degree). Ties go to the goal activated first. **(unconfirmed)** This is
+close to the dom/deg rule of CSP solving (smallest domain over degree), with the domain taken relative to its original
+size.
 
 Each statistic is kept by its own tracker, updated as the search goes rather than recomputed for each choice:
 `pns_head_elimination_counts` counts each goal's candidates and survivors, and `pns_shared_representatives` keeps
