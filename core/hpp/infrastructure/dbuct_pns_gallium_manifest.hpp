@@ -75,6 +75,7 @@
 #include "infrastructure/pns_frontier_budget.hpp"
 #include "infrastructure/pns_goal_clashes.hpp"
 #include "infrastructure/pns_goal_nogood_eliminations.hpp"
+#include "infrastructure/pns_nogood_child_finder.hpp"
 #include "infrastructure/pns_nogood_filter.hpp"
 #include "infrastructure/pns_nogood_learner.hpp"
 #include "infrastructure/pns_nogood_store.hpp"
@@ -240,8 +241,9 @@ struct dbuct_pns_gallium_manifest {
                                                             shared_representatives_t, shared_representatives_t>;
     using goal_chooser_t    = pns_constrained_goal_chooser<pns_active_goals, pns_head_elimination_counts,
                                                            shared_degree_finder_t>;
-    using nogood_filter_t   = pns_nogood_filter<goal_candidate_rules_t, lineage_pool, pns_path_cursor, pns_path_pool,
-                                                pns_nogood_store, mhu_t, candidate_deactivator_t,
+    using nogood_child_finder_t = pns_nogood_child_finder<goal_candidate_rules_t, lineage_pool, pns_path_cursor,
+                                                          pns_path_pool, pns_nogood_store>;
+    using nogood_filter_t   = pns_nogood_filter<nogood_child_finder_t, mhu_t, candidate_deactivator_t,
                                                 pns_goal_nogood_eliminations>;
     using path_advancer_t   = pns_path_advancer<pns_path_cursor, pns_path_pool, pns_path_pool, pns_frontier_budget,
                                                 pns_path_cursor>;
@@ -358,6 +360,7 @@ struct dbuct_pns_gallium_manifest {
     nogood_learner_t               nogood_learner_;
     path_decisions_collector_t     path_decisions_collector_;
     path_resolutions_collector_t   path_resolutions_collector_;
+    nogood_child_finder_t          nogood_child_finder_;
     nogood_filter_t                nogood_filter_;
     path_advancer_t                path_advancer_;
     rule_chooser_t                 rule_chooser_;

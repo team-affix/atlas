@@ -1,35 +1,17 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
+#include "infrastructure/coroutine.hpp"
 #include "infrastructure/pns_nogood_filter.hpp"
-#include "infrastructure/ra_rule_id_set.hpp"
-#include "value_objects/pns_conflict_set.hpp"
+#include "value_objects/pns_nogood_child.hpp"
 
-using ::testing::_;
-using ::testing::NiceMock;
+using ::testing::InSequence;
 using ::testing::Return;
-using ::testing::ReturnRef;
 using ::testing::StrictMock;
 
 namespace {
 
-struct MockGetGoalCandidateRuleIds {
-    MOCK_METHOD(const ra_rule_id_set&, get, (const goal_lineage*), (const));
-};
-
-struct MockMakeResolutionLineage {
-    MOCK_METHOD(const resolution_lineage*, make_resolution_lineage, (const goal_lineage*, rule_id));
-};
-
-struct MockGetCurrentPath {
-    MOCK_METHOD(const pns_path*, current, (), (const));
-};
-
-struct MockFindPath {
-    MOCK_METHOD(const pns_path*, find_path, (const pns_path*, const resolution_lineage*), (const));
-};
-
-struct MockFindNogood {
-    MOCK_METHOD(const pns_conflict_set*, find_nogood, (const pns_path*), (const));
+struct MockFindNogoodChildren {
+    MOCK_METHOD((coroutine<pns_nogood_child, void>), find_nogood_children, (const goal_lineage*));
 };
 
 struct MockRemoveHead {
@@ -44,60 +26,49 @@ struct MockAddNogoodElimination {
     MOCK_METHOD(void, add_nogood_elimination, (const goal_lineage*, const pns_path*));
 };
 
-// The goal has candidates 0, 1 and 2. Candidate 0's child path is a nogood, 1's was walked and is not, and 2's was
-// never walked.
-struct PnsNogoodFilterTest : public ::testing::Test {
-    PnsNogoodFilterTest() {
-        candidates.insert(0);
-        candidates.insert(1);
-        candidates.insert(2);
-        ON_CALL(candidate_rules, get(&goal)).WillByDefault(ReturnRef(candidates));
-        ON_CALL(lineages, make_resolution_lineage(&goal, 0)).WillByDefault(Return(&option_0));
-        ON_CALL(lineages, make_resolution_lineage(&goal, 1)).WillByDefault(Return(&option_1));
-        ON_CALL(lineages, make_resolution_lineage(&goal, 2)).WillByDefault(Return(&option_2));
-        ON_CALL(cursor, current()).WillByDefault(Return(&current));
-        ON_CALL(paths, find_path(_, _)).WillByDefault(Return(nullptr));
-        ON_CALL(paths, find_path(&current, &option_0)).WillByDefault(Return(&child_0));
-        ON_CALL(paths, find_path(&current, &option_1)).WillByDefault(Return(&child_1));
-        ON_CALL(nogoods, find_nogood(_)).WillByDefault(Return(nullptr));
-        ON_CALL(nogoods, find_nogood(&child_0)).WillByDefault(Return(&child_0_failed));
-    }
+coroutine<pns_nogood_child, void> no_nogood_children() {
+    co_return;
+}
 
+coroutine<pns_nogood_child, void> two_nogood_children(pns_nogood_child first, pns_nogood_child second) {
+    co_yield first;
+    co_yield second;
+}
+
+struct PnsNogoodFilterTest : public ::testing::Test {
     goal_lineage goal{.parent = nullptr, .idx = 0};
     resolution_lineage option_0{.parent = &goal, .idx = 0};
-    resolution_lineage option_1{.parent = &goal, .idx = 1};
     resolution_lineage option_2{.parent = &goal, .idx = 2};
     pns_path current{.parent = nullptr, .resolution = nullptr, .depth = 1};
     pns_path child_0{.parent = &current, .resolution = &option_0, .depth = 2};
-    pns_path child_1{.parent = &current, .resolution = &option_1, .depth = 2};
-    pns_conflict_set child_0_failed{.decisions = {&child_0}};
-    ra_rule_id_set candidates;
+    pns_path child_2{.parent = &current, .resolution = &option_2, .depth = 2};
 
-    NiceMock<MockGetGoalCandidateRuleIds> candidate_rules;
-    NiceMock<MockMakeResolutionLineage> lineages;
-    NiceMock<MockGetCurrentPath> cursor;
-    NiceMock<MockFindPath> paths;
-    NiceMock<MockFindNogood> nogoods;
+    StrictMock<MockFindNogoodChildren> finder;
     StrictMock<MockRemoveHead> heads;
     StrictMock<MockDeactivateCandidate> deactivator;
     StrictMock<MockAddNogoodElimination> eliminations;
-    pns_nogood_filter<NiceMock<MockGetGoalCandidateRuleIds>, NiceMock<MockMakeResolutionLineage>,
-                      NiceMock<MockGetCurrentPath>, NiceMock<MockFindPath>, NiceMock<MockFindNogood>,
-                      StrictMock<MockRemoveHead>, StrictMock<MockDeactivateCandidate>,
-                      StrictMock<MockAddNogoodElimination>>
-        filter{candidate_rules, lineages, cursor, paths, nogoods, heads, deactivator, eliminations};
+    pns_nogood_filter<StrictMock<MockFindNogoodChildren>, StrictMock<MockRemoveHead>,
+                      StrictMock<MockDeactivateCandidate>, StrictMock<MockAddNogoodElimination>>
+        filter{finder, heads, deactivator, eliminations};
 };
 
 }
 
-TEST_F(PnsNogoodFilterTest, OnlyACandidateWhoseChildPathIsANogoodIsEliminatedAndRecorded) {
+TEST_F(PnsNogoodFilterTest, EachYieldedChildIsEliminatedAndItsNogoodRecordedBeforeTheNext) {
+    EXPECT_CALL(finder, find_nogood_children(&goal))
+        .WillOnce(Return(two_nogood_children({.resolution = &option_0, .node = &child_0},
+                                             {.resolution = &option_2, .node = &child_2})));
+    InSequence sequence;
     EXPECT_CALL(heads, remove_head(&option_0));
     EXPECT_CALL(deactivator, deactivate(&option_0));
     EXPECT_CALL(eliminations, add_nogood_elimination(&goal, &child_0));
+    EXPECT_CALL(heads, remove_head(&option_2));
+    EXPECT_CALL(deactivator, deactivate(&option_2));
+    EXPECT_CALL(eliminations, add_nogood_elimination(&goal, &child_2));
     filter.filter_nogoods(&goal);
 }
 
-TEST_F(PnsNogoodFilterTest, AGoalWithNoNogoodChildrenKeepsEveryCandidate) {
-    ON_CALL(nogoods, find_nogood(&child_0)).WillByDefault(Return(nullptr));
+TEST_F(PnsNogoodFilterTest, NoYieldedChildEliminatesNothing) {
+    EXPECT_CALL(finder, find_nogood_children(&goal)).WillOnce(Return(no_nogood_children()));
     filter.filter_nogoods(&goal);
 }

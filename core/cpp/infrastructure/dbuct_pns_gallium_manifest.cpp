@@ -121,8 +121,8 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
     , nogood_learner_(turn_records_, nogood_store_, failed_alternatives_finder_, conflict_set_finder_)
     , path_decisions_collector_(path_cursor_, turn_records_)
     , path_resolutions_collector_(path_cursor_)
-    , nogood_filter_(goal_candidate_rules_, lineage_pool_, path_cursor_, path_pool_, nogood_store_, mhu_,
-                     candidate_deactivator_, goal_nogood_eliminations_)
+    , nogood_child_finder_(goal_candidate_rules_, lineage_pool_, path_cursor_, path_pool_, nogood_store_)
+    , nogood_filter_(nogood_child_finder_, mhu_, candidate_deactivator_, goal_nogood_eliminations_)
     , path_advancer_(path_cursor_, path_pool_, path_pool_, frontier_budget_, path_cursor_)
     , rule_chooser_(dbuct_.chooser)
     , goal_chooser_(active_goals_, head_elimination_counts_, shared_degree_finder_)

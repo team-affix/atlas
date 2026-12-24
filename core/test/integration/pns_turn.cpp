@@ -1,8 +1,8 @@
 // Integration: one turn of a prefix-nogood search. pns_turn_taker runs over the real pns_nogood_filter (with the real
-// path pool, nogood store, MHU, candidate deactivator and nogood-elimination store), the real conflict detection
-// behind pns_conflict_goal_recorder, the real pns_path_advancer over the path pool, cursor and pns_frontier_budget,
-// and the real decision counter, frame-depth tracker and turn records. The goal chooser and DBUCT's option choice are
-// policies outside this slice and are mocked.
+// pns_nogood_child_finder over the path pool and nogood store, MHU, candidate deactivator and nogood-elimination
+// store), the real conflict detection behind pns_conflict_goal_recorder, the real pns_path_advancer over the path
+// pool, cursor and pns_frontier_budget, and the real decision counter, frame-depth tracker and turn records. The
+// goal chooser and DBUCT's option choice are policies outside this slice and are mocked.
 //
 // The contract checked here: candidates whose child path is a nogood are eliminated before the choice and recorded;
 // a goal left with no candidate is a conflict, found before any frame is pushed; two or more options make a decision;
@@ -26,6 +26,7 @@
 #include "infrastructure/pns_decision_counter.hpp"
 #include "infrastructure/pns_frontier_budget.hpp"
 #include "infrastructure/pns_goal_nogood_eliminations.hpp"
+#include "infrastructure/pns_nogood_child_finder.hpp"
 #include "infrastructure/pns_nogood_filter.hpp"
 #include "infrastructure/pns_nogood_store.hpp"
 #include "infrastructure/pns_path_advancer.hpp"
@@ -63,8 +64,9 @@ using mhu_t = dbuct_mhu_elimination_generator<
     dbuct_bind_map_factory<globalizer>, unifier<globalizer, local_bind_map_t>,
     unifier_factory<globalizer, local_bind_map_t>, lineage_pool, expr_pool, globalizer, dbuct_goal_candidate_rules>;
 using candidate_deactivator_t = candidate_deactivator<dbuct_candidate_frame_offsets, dbuct_goal_candidate_rules>;
-using nogood_filter_t = pns_nogood_filter<dbuct_goal_candidate_rules, lineage_pool, pns_path_cursor, pns_path_pool,
-                                          pns_nogood_store, mhu_t, candidate_deactivator_t,
+using nogood_child_finder_t = pns_nogood_child_finder<dbuct_goal_candidate_rules, lineage_pool, pns_path_cursor,
+                                                      pns_path_pool, pns_nogood_store>;
+using nogood_filter_t = pns_nogood_filter<nogood_child_finder_t, mhu_t, candidate_deactivator_t,
                                           pns_goal_nogood_eliminations>;
 using conflict_recorder_t = pns_conflict_goal_recorder<conflict_detector<dbuct_goal_candidate_rules>>;
 using advancer_t = pns_path_advancer<pns_path_cursor, pns_path_pool, pns_path_pool, pns_frontier_budget,
@@ -99,7 +101,8 @@ struct PnsTurnIntegrationTest : public ::testing::Test {
     conflict_detector<dbuct_goal_candidate_rules> detector{candidates};
     conflict_recorder_t conflict_recorder{detector};
     candidate_deactivator_t deactivator{offsets, candidates};
-    nogood_filter_t filter{candidates, lineages, cursor, paths, nogoods, mhu, deactivator, nogood_eliminations};
+    nogood_child_finder_t nogood_child_finder{candidates, lineages, cursor, paths, nogoods};
+    nogood_filter_t filter{nogood_child_finder, mhu, deactivator, nogood_eliminations};
     advancer_t advancer{cursor, paths, paths, budget, cursor};
     NiceMock<MockChooseGoal> goal_chooser;
     NiceMock<MockChooseOption> option_chooser;
