@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
-#include "infrastructure/pns_unification_recording_node_recorder.hpp"
+#include "infrastructure/pns_resolution_reason_recorder.hpp"
 #include "value_objects/expr.hpp"
 
 using ::testing::InSequence;
@@ -22,8 +22,8 @@ struct MockRecordNode {
     MOCK_METHOD(void, record_node, (const resolution_lineage*, const pns_path*));
 };
 
-struct PnsUnificationRecordingNodeRecorderTest : public ::testing::Test {
-    PnsUnificationRecordingNodeRecorderTest() {
+struct PnsResolutionReasonRecorderTest : public ::testing::Test {
+    PnsResolutionReasonRecorderTest() {
         ON_CALL(finder, find_resolution_unification(&candidate)).WillByDefault(Return(unification));
     }
     expr goal_expr{expr::var{0}};
@@ -35,16 +35,16 @@ struct PnsUnificationRecordingNodeRecorderTest : public ::testing::Test {
     NiceMock<MockFindResolutionUnification> finder;
     StrictMock<MockRecordUnification> unifications;
     StrictMock<MockRecordNode> nodes;
-    pns_unification_recording_node_recorder<NiceMock<MockFindResolutionUnification>,
-                                            StrictMock<MockRecordUnification>, StrictMock<MockRecordNode>>
+    pns_resolution_reason_recorder<NiceMock<MockFindResolutionUnification>, StrictMock<MockRecordUnification>,
+                                   StrictMock<MockRecordNode>>
         recorder{finder, unifications, nodes};
 };
 
 }
 
-TEST_F(PnsUnificationRecordingNodeRecorderTest, TheResolutionsUnificationIsRecordedAgainstTheNodeThenTheNodeIsRecorded) {
+TEST_F(PnsResolutionReasonRecorderTest, TheResolutionsUnificationIsRecordedAgainstTheNodeThenTheNodeIsRecorded) {
     InSequence order;
     EXPECT_CALL(unifications, record_unification(&node, unification));
     EXPECT_CALL(nodes, record_node(&candidate, &node));
-    recorder.record_node(&candidate, &node);
+    recorder.record_resolution(&candidate, &node);
 }

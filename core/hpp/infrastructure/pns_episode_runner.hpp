@@ -8,7 +8,7 @@
 
 // Runs one episode from wherever the search stands, until the goals are solved, a goal is in conflict, or the
 // budget for new territory is spent before a resolution. A goal left with one candidate by unification is resolved
-// first; otherwise a goal takes its turn. Each resolution advances the path and records its node, then
+// first; otherwise a goal takes its turn. Each resolution advances the path and records its reasons, then
 // unification eliminates candidates, and the resolution activates its subgoals.
 template<typename IResetBudget,
          typename IDetectSolution,
@@ -18,7 +18,7 @@ template<typename IResetBudget,
          typename IAdvance,
          typename ITakeTurn,
          typename IGetCurrentPath,
-         typename IRecordResolutionNode,
+         typename IRecordResolution,
          typename IConstrain,
          typename IRoute,
          typename IDetectConflict,
@@ -34,7 +34,7 @@ struct pns_episode_runner {
                        IAdvance& advance,
                        ITakeTurn& take_turn,
                        IGetCurrentPath& get_current_path,
-                       IRecordResolutionNode& record_resolution_node,
+                       IRecordResolution& record_resolution,
                        IConstrain& constrain,
                        IRoute& route,
                        IDetectConflict& detect_conflict,
@@ -52,7 +52,7 @@ private:
     IAdvance& advance_;
     ITakeTurn& take_turn_;
     IGetCurrentPath& get_current_path_;
-    IRecordResolutionNode& record_resolution_node_;
+    IRecordResolution& record_resolution_;
     IConstrain& constrain_;
     IRoute& route_;
     IDetectConflict& detect_conflict_;
@@ -64,11 +64,11 @@ private:
 #define PNS_EPISODE_RUNNER_TEMPLATE \
     template<typename IResetBudget, typename IDetectSolution, typename ICheckBudgetSpent, typename IPopUnitGoal, \
              typename IGetUnitResolution, typename IAdvance, typename ITakeTurn, typename IGetCurrentPath, \
-             typename IRecordResolutionNode, typename IConstrain, typename IRoute, typename IDetectConflict, \
+             typename IRecordResolution, typename IConstrain, typename IRoute, typename IDetectConflict, \
              typename IDetectUnitGoal, typename IPushUnitGoal, typename IResolve>
 #define PNS_EPISODE_RUNNER \
     pns_episode_runner<IResetBudget, IDetectSolution, ICheckBudgetSpent, IPopUnitGoal, IGetUnitResolution, \
-                       IAdvance, ITakeTurn, IGetCurrentPath, IRecordResolutionNode, IConstrain, IRoute, \
+                       IAdvance, ITakeTurn, IGetCurrentPath, IRecordResolution, IConstrain, IRoute, \
                        IDetectConflict, IDetectUnitGoal, IPushUnitGoal, IResolve>
 
 PNS_EPISODE_RUNNER_TEMPLATE
@@ -80,7 +80,7 @@ PNS_EPISODE_RUNNER::pns_episode_runner(IResetBudget& reset_budget,
                                            IAdvance& advance,
                                            ITakeTurn& take_turn,
                                            IGetCurrentPath& get_current_path,
-                                           IRecordResolutionNode& record_resolution_node,
+                                           IRecordResolution& record_resolution,
                                            IConstrain& constrain,
                                            IRoute& route,
                                            IDetectConflict& detect_conflict,
@@ -95,7 +95,7 @@ PNS_EPISODE_RUNNER::pns_episode_runner(IResetBudget& reset_budget,
     , advance_(advance)
     , take_turn_(take_turn)
     , get_current_path_(get_current_path)
-    , record_resolution_node_(record_resolution_node)
+    , record_resolution_(record_resolution)
     , constrain_(constrain)
     , route_(route)
     , detect_conflict_(detect_conflict)
@@ -123,7 +123,7 @@ sim_termination PNS_EPISODE_RUNNER::run() {
                 return sim_termination::conflicted;
             rl = turn.value();
         }
-        record_resolution_node_.record_node(rl, get_current_path_.current());
+        record_resolution_.record_resolution(rl, get_current_path_.current());
 
         auto eliminations = constrain_.constrain(rl);
         while (!eliminations.done()) {

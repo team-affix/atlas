@@ -45,8 +45,8 @@ struct MockGetCurrentPath {
     MOCK_METHOD(const pns_path*, current, (), (const));
 };
 
-struct MockRecordResolutionNode {
-    MOCK_METHOD(void, record_node, (const resolution_lineage*, const pns_path*));
+struct MockRecordResolution {
+    MOCK_METHOD(void, record_resolution, (const resolution_lineage*, const pns_path*));
 };
 
 struct MockConstrain {
@@ -112,7 +112,7 @@ struct PnsEpisodeRunnerTest : public ::testing::Test {
     NiceMock<MockAdvance> advancer;
     NiceMock<MockTakeTurn> turns;
     NiceMock<MockGetCurrentPath> cursor;
-    NiceMock<MockRecordResolutionNode> nodes;
+    NiceMock<MockRecordResolution> nodes;
     NiceMock<MockConstrain> mhu;
     NiceMock<MockRoute> router;
     NiceMock<MockDetectConflict> conflicts;
@@ -121,7 +121,7 @@ struct PnsEpisodeRunnerTest : public ::testing::Test {
     NiceMock<MockResolve> resolver;
     pns_episode_runner<NiceMock<MockResetBudget>, NiceMock<MockDetectSolution>, NiceMock<MockCheckBudgetSpent>,
                        NiceMock<MockPopUnitGoal>, NiceMock<MockGetUnitResolution>, NiceMock<MockAdvance>,
-                       NiceMock<MockTakeTurn>, NiceMock<MockGetCurrentPath>, NiceMock<MockRecordResolutionNode>,
+                       NiceMock<MockTakeTurn>, NiceMock<MockGetCurrentPath>, NiceMock<MockRecordResolution>,
                        NiceMock<MockConstrain>, NiceMock<MockRoute>, NiceMock<MockDetectConflict>,
                        NiceMock<MockDetectUnitGoal>, StrictMock<MockPushUnitGoal>, NiceMock<MockResolve>>
         runner{resets, solution, budget, units, unit_resolutions, advancer, turns, cursor, nodes, mhu, router,
@@ -151,7 +151,7 @@ TEST_F(PnsEpisodeRunnerTest, APendingUnitGoalIsResolvedBeforeAnyTurn) {
     EXPECT_CALL(turns, take_turn()).Times(0);
     InSequence order;
     EXPECT_CALL(advancer, advance(&chosen));
-    EXPECT_CALL(nodes, record_node(&chosen, &node));
+    EXPECT_CALL(nodes, record_resolution(&chosen, &node));
     EXPECT_CALL(mhu, constrain(&chosen)).WillOnce(Return(ByMove(no_eliminations())));
     EXPECT_CALL(resolver, resolve(&chosen)).WillOnce(Return(true));
     EXPECT_EQ(runner.run(), sim_termination::solved);
@@ -162,7 +162,7 @@ TEST_F(PnsEpisodeRunnerTest, WithNoUnitGoalAGoalTakesItsTurnAndTheResolutionIsRe
     EXPECT_CALL(advancer, advance(_)).Times(0);
     InSequence order;
     EXPECT_CALL(turns, take_turn()).WillOnce(Return(std::optional<const resolution_lineage*>{&chosen}));
-    EXPECT_CALL(nodes, record_node(&chosen, &node));
+    EXPECT_CALL(nodes, record_resolution(&chosen, &node));
     EXPECT_CALL(mhu, constrain(&chosen)).WillOnce(Return(ByMove(no_eliminations())));
     EXPECT_CALL(resolver, resolve(&chosen)).WillOnce(Return(true));
     EXPECT_EQ(runner.run(), sim_termination::solved);

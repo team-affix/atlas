@@ -129,9 +129,9 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
     , turn_taker_(goal_chooser_, nogood_filter_, conflict_goal_recorder_, statistics_hub_, goal_candidate_rules_,
                   lineage_pool_, rule_chooser_, path_advancer_, decision_counter_, solver_frame_depth_tracker_,
                   decision_counter_, turn_records_)
-    , node_recorder_(unification_finder_, resolution_unifications_, resolution_nodes_)
+    , reason_recorder_(unification_finder_, resolution_unifications_, resolution_nodes_)
     , episode_runner_(frontier_budget_, solution_detector_, frontier_budget_, unit_goals_, get_unit_resolution_,
-                      path_advancer_, turn_taker_, path_cursor_, node_recorder_, mhu_, clash_recording_router_,
+                      path_advancer_, turn_taker_, path_cursor_, reason_recorder_, mhu_, clash_recording_router_,
                       conflict_goal_recorder_, unit_goal_detector_, unit_goals_, resolver_)
     , reward_(turn_records_, decision_counter_)
     , retractor_(dbuct_.delta, dbuct_.terminator, dbuct_.frame_stack, dbuct_.value_stack_controller,

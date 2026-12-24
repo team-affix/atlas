@@ -102,7 +102,7 @@
 #include "infrastructure/pns_solver.hpp"
 #include "infrastructure/pns_turn_records.hpp"
 #include "infrastructure/pns_turn_taker.hpp"
-#include "infrastructure/pns_unification_recording_node_recorder.hpp"
+#include "infrastructure/pns_resolution_reason_recorder.hpp"
 
 #include "infrastructure/dbuct_pns_gallium_reward.hpp"
 #include "infrastructure/dbuct_pns_retractor.hpp"
@@ -253,12 +253,11 @@ struct dbuct_pns_gallium_manifest {
                                              goal_candidate_rules_t, lineage_pool, rule_chooser_t, path_advancer_t,
                                              pns_decision_counter, solver_frame_depth_tracker, pns_decision_counter,
                                              pns_turn_records>;
-    using node_recorder_t   = pns_unification_recording_node_recorder<unification_finder_t,
-                                                                      pns_resolution_unifications,
-                                                                      pns_resolution_nodes>;
+    using reason_recorder_t = pns_resolution_reason_recorder<unification_finder_t, pns_resolution_unifications,
+                                                             pns_resolution_nodes>;
     using episode_runner_t  = pns_episode_runner<pns_frontier_budget, solution_detector_t, pns_frontier_budget,
                                                  unit_goals_t, get_unit_resolution_t, path_advancer_t, turn_taker_t,
-                                                 pns_path_cursor, node_recorder_t, mhu_t,
+                                                 pns_path_cursor, reason_recorder_t, mhu_t,
                                                  clash_recording_router_t, conflict_goal_recorder_t,
                                                  unit_goal_detector_t, unit_goals_t, resolver_t>;
     using reward_t          = dbuct_pns_gallium_reward<pns_turn_records, pns_decision_counter>;
@@ -366,7 +365,7 @@ struct dbuct_pns_gallium_manifest {
     rule_chooser_t                 rule_chooser_;
     goal_chooser_t                 goal_chooser_;
     turn_taker_t                   turn_taker_;
-    node_recorder_t                node_recorder_;
+    reason_recorder_t              reason_recorder_;
     episode_runner_t               episode_runner_;
     reward_t                       reward_;
     retractor_t                    retractor_;
