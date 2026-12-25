@@ -1,8 +1,6 @@
 #ifndef PNS_GOAL_NOGOOD_ELIMINATIONS_HPP
 #define PNS_GOAL_NOGOOD_ELIMINATIONS_HPP
 
-#include <deque>
-#include <stack>
 #include <unordered_map>
 #include <vector>
 #include "value_objects/lineage.hpp"
@@ -20,16 +18,13 @@ struct pns_goal_nogood_eliminations {
     void pop_frame();
 
 private:
-    struct frame {
-        std::vector<const goal_lineage*> added_to_;
-    };
-
     using list_t = std::vector<const pns_path*>;
     using map_t = std::unordered_map<const goal_lineage*, list_t>;
 
     map_t nogoods_;
     list_t none_;
-    std::stack<frame> frame_stack_;
+    std::vector<const goal_lineage*> added_to_;
+    std::vector<size_t> frame_starts_;
 };
 
 #endif

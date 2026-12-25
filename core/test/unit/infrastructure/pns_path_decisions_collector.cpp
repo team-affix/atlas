@@ -41,7 +41,7 @@ struct PnsPathDecisionsCollectorTest : public ::testing::Test {
 
 TEST_F(PnsPathDecisionsCollectorTest, OnlyTheDecisionsOfThePathAreCollected) {
     ON_CALL(cursor, current()).WillByDefault(Return(&last));
-    EXPECT_EQ(collector.collect_decisions().decisions, (std::set<const pns_path*>{&first, &last}));
+    EXPECT_EQ(collector.collect_decisions().decisions, pns_conflict_set::of({&first, &last}).decisions);
 }
 
 TEST_F(PnsPathDecisionsCollectorTest, TheRootPathHasNoDecisions) {

@@ -1,8 +1,11 @@
 #ifndef PNS_FRAME_HUB_HPP
 #define PNS_FRAME_HUB_HPP
 
-// Pushes a frame on every store a turn changes, and pops them in the reverse order.
-template<typename IPushSolverFrameDepthFrame,
+// Pushes a frame on every store a turn changes, and pops them in the reverse order. Lineages are pushed first and
+// popped last, so no store is undone after the lineages it was made with are forgotten.
+template<typename IPushLineageFrame,
+         typename IPopLineageFrame,
+         typename IPushSolverFrameDepthFrame,
          typename IPopSolverFrameDepthFrame,
          typename IPushGoalExprFrame,
          typename IPopGoalExprFrame,
@@ -22,6 +25,8 @@ template<typename IPushSolverFrameDepthFrame,
          typename IPopActiveGoalsFrame,
          typename IPushBindMapFrame,
          typename IPopBindMapFrame,
+         typename IPushBindingLogFrame,
+         typename IPopBindingLogFrame,
          typename IPushMhuFrame,
          typename IPopMhuFrame,
          typename IPushBindingOwnersFrame,
@@ -41,7 +46,9 @@ template<typename IPushSolverFrameDepthFrame,
          typename IPushPathFrame,
          typename IPopPathFrame>
 struct pns_frame_hub {
-    pns_frame_hub(IPushSolverFrameDepthFrame& push_solver_frame_depth_frame,
+    pns_frame_hub(IPushLineageFrame& push_lineage_frame,
+                  IPopLineageFrame& pop_lineage_frame,
+                  IPushSolverFrameDepthFrame& push_solver_frame_depth_frame,
                   IPopSolverFrameDepthFrame& pop_solver_frame_depth_frame,
                   IPushGoalExprFrame& push_goal_expr_frame,
                   IPopGoalExprFrame& pop_goal_expr_frame,
@@ -61,6 +68,8 @@ struct pns_frame_hub {
                   IPopActiveGoalsFrame& pop_active_goals_frame,
                   IPushBindMapFrame& push_bind_map_frame,
                   IPopBindMapFrame& pop_bind_map_frame,
+                  IPushBindingLogFrame& push_binding_log_frame,
+                  IPopBindingLogFrame& pop_binding_log_frame,
                   IPushMhuFrame& push_mhu_frame,
                   IPopMhuFrame& pop_mhu_frame,
                   IPushBindingOwnersFrame& push_binding_owners_frame,
@@ -83,6 +92,8 @@ struct pns_frame_hub {
     void pop_frame();
 
 private:
+    IPushLineageFrame& push_lineage_frame_;
+    IPopLineageFrame& pop_lineage_frame_;
     IPushSolverFrameDepthFrame& push_solver_frame_depth_frame_;
     IPopSolverFrameDepthFrame& pop_solver_frame_depth_frame_;
     IPushGoalExprFrame& push_goal_expr_frame_;
@@ -103,6 +114,8 @@ private:
     IPopActiveGoalsFrame& pop_active_goals_frame_;
     IPushBindMapFrame& push_bind_map_frame_;
     IPopBindMapFrame& pop_bind_map_frame_;
+    IPushBindingLogFrame& push_binding_log_frame_;
+    IPopBindingLogFrame& pop_binding_log_frame_;
     IPushMhuFrame& push_mhu_frame_;
     IPopMhuFrame& pop_mhu_frame_;
     IPushBindingOwnersFrame& push_binding_owners_frame_;
@@ -124,7 +137,8 @@ private:
 };
 
 #define PNS_FRAME_HUB_TEMPLATE \
-    template<typename IPushSolverFrameDepthFrame, typename IPopSolverFrameDepthFrame, typename IPushGoalExprFrame, \
+    template<typename IPushLineageFrame, typename IPopLineageFrame, typename IPushSolverFrameDepthFrame, \
+             typename IPopSolverFrameDepthFrame, typename IPushGoalExprFrame, \
              typename IPopGoalExprFrame, typename IPushGoalCandidateRulesFrame, \
              typename IPopGoalCandidateRulesFrame, typename IPushChosenGoalCandidatesFrame, \
              typename IPopChosenGoalCandidatesFrame, typename IPushUnitGoalsFrame, typename IPopUnitGoalsFrame, \
@@ -132,7 +146,8 @@ private:
              typename IPushFrameBumpAllocatorFrame, typename IPopFrameBumpAllocatorFrame, \
              typename IPushEliminationBacklogFrame, typename IPopEliminationBacklogFrame, \
              typename IPushActiveGoalsFrame, typename IPopActiveGoalsFrame, typename IPushBindMapFrame, \
-             typename IPopBindMapFrame, typename IPushMhuFrame, typename IPopMhuFrame, \
+             typename IPopBindMapFrame, typename IPushBindingLogFrame, typename IPopBindingLogFrame, \
+             typename IPushMhuFrame, typename IPopMhuFrame, \
              typename IPushBindingOwnersFrame, typename IPopBindingOwnersFrame, \
              typename IPushResolutionNodesFrame, typename IPopResolutionNodesFrame, \
              typename IPushResolutionUnificationsFrame, typename IPopResolutionUnificationsFrame, \
@@ -141,21 +156,25 @@ private:
              typename IPushTurnRecordsFrame, typename IPopTurnRecordsFrame, typename IPushDecisionCountFrame, \
              typename IPopDecisionCountFrame, typename IPushPathFrame, typename IPopPathFrame>
 #define PNS_FRAME_HUB \
-    pns_frame_hub<IPushSolverFrameDepthFrame, IPopSolverFrameDepthFrame, IPushGoalExprFrame, IPopGoalExprFrame, \
+    pns_frame_hub<IPushLineageFrame, IPopLineageFrame, IPushSolverFrameDepthFrame, IPopSolverFrameDepthFrame, \
+                  IPushGoalExprFrame, IPopGoalExprFrame, \
                   IPushGoalCandidateRulesFrame, IPopGoalCandidateRulesFrame, IPushChosenGoalCandidatesFrame, \
                   IPopChosenGoalCandidatesFrame, IPushUnitGoalsFrame, IPopUnitGoalsFrame, \
                   IPushCandidateFrameOffsetsFrame, IPopCandidateFrameOffsetsFrame, IPushFrameBumpAllocatorFrame, \
                   IPopFrameBumpAllocatorFrame, IPushEliminationBacklogFrame, IPopEliminationBacklogFrame, \
-                  IPushActiveGoalsFrame, IPopActiveGoalsFrame, IPushBindMapFrame, IPopBindMapFrame, IPushMhuFrame, \
-                  IPopMhuFrame, IPushBindingOwnersFrame, IPopBindingOwnersFrame, IPushResolutionNodesFrame, \
-                  IPopResolutionNodesFrame, IPushResolutionUnificationsFrame, IPopResolutionUnificationsFrame, \
-                  IPushGoalClashesFrame, IPopGoalClashesFrame, \
+                  IPushActiveGoalsFrame, IPopActiveGoalsFrame, IPushBindMapFrame, IPopBindMapFrame, \
+                  IPushBindingLogFrame, IPopBindingLogFrame, IPushMhuFrame, IPopMhuFrame, IPushBindingOwnersFrame, \
+                  IPopBindingOwnersFrame, IPushResolutionNodesFrame, IPopResolutionNodesFrame, \
+                  IPushResolutionUnificationsFrame, IPopResolutionUnificationsFrame, IPushGoalClashesFrame, \
+                  IPopGoalClashesFrame, \
                   IPushGoalNogoodEliminationsFrame, IPopGoalNogoodEliminationsFrame, IPushTurnRecordsFrame, \
                   IPopTurnRecordsFrame, IPushDecisionCountFrame, IPopDecisionCountFrame, IPushPathFrame, \
                   IPopPathFrame>
 
 PNS_FRAME_HUB_TEMPLATE
-PNS_FRAME_HUB::pns_frame_hub(IPushSolverFrameDepthFrame& push_solver_frame_depth_frame,
+PNS_FRAME_HUB::pns_frame_hub(IPushLineageFrame& push_lineage_frame,
+                             IPopLineageFrame& pop_lineage_frame,
+                             IPushSolverFrameDepthFrame& push_solver_frame_depth_frame,
                              IPopSolverFrameDepthFrame& pop_solver_frame_depth_frame,
                              IPushGoalExprFrame& push_goal_expr_frame,
                              IPopGoalExprFrame& pop_goal_expr_frame,
@@ -175,6 +194,8 @@ PNS_FRAME_HUB::pns_frame_hub(IPushSolverFrameDepthFrame& push_solver_frame_depth
                              IPopActiveGoalsFrame& pop_active_goals_frame,
                              IPushBindMapFrame& push_bind_map_frame,
                              IPopBindMapFrame& pop_bind_map_frame,
+                             IPushBindingLogFrame& push_binding_log_frame,
+                             IPopBindingLogFrame& pop_binding_log_frame,
                              IPushMhuFrame& push_mhu_frame,
                              IPopMhuFrame& pop_mhu_frame,
                              IPushBindingOwnersFrame& push_binding_owners_frame,
@@ -193,7 +214,9 @@ PNS_FRAME_HUB::pns_frame_hub(IPushSolverFrameDepthFrame& push_solver_frame_depth
                              IPopDecisionCountFrame& pop_decision_count_frame,
                              IPushPathFrame& push_path_frame,
                              IPopPathFrame& pop_path_frame)
-    : push_solver_frame_depth_frame_(push_solver_frame_depth_frame)
+    : push_lineage_frame_(push_lineage_frame)
+    , pop_lineage_frame_(pop_lineage_frame)
+    , push_solver_frame_depth_frame_(push_solver_frame_depth_frame)
     , pop_solver_frame_depth_frame_(pop_solver_frame_depth_frame)
     , push_goal_expr_frame_(push_goal_expr_frame)
     , pop_goal_expr_frame_(pop_goal_expr_frame)
@@ -213,6 +236,8 @@ PNS_FRAME_HUB::pns_frame_hub(IPushSolverFrameDepthFrame& push_solver_frame_depth
     , pop_active_goals_frame_(pop_active_goals_frame)
     , push_bind_map_frame_(push_bind_map_frame)
     , pop_bind_map_frame_(pop_bind_map_frame)
+    , push_binding_log_frame_(push_binding_log_frame)
+    , pop_binding_log_frame_(pop_binding_log_frame)
     , push_mhu_frame_(push_mhu_frame)
     , pop_mhu_frame_(pop_mhu_frame)
     , push_binding_owners_frame_(push_binding_owners_frame)
@@ -234,6 +259,7 @@ PNS_FRAME_HUB::pns_frame_hub(IPushSolverFrameDepthFrame& push_solver_frame_depth
 
 PNS_FRAME_HUB_TEMPLATE
 void PNS_FRAME_HUB::push_frame() {
+    push_lineage_frame_.push_frame();
     push_solver_frame_depth_frame_.push_frame();
     push_goal_expr_frame_.push_frame();
     push_goal_candidate_rules_frame_.push_frame();
@@ -244,6 +270,7 @@ void PNS_FRAME_HUB::push_frame() {
     push_elimination_backlog_frame_.push_frame();
     push_active_goals_frame_.push_frame();
     push_bind_map_frame_.push_frame();
+    push_binding_log_frame_.push_frame();
     push_mhu_frame_.push_frame();
     push_binding_owners_frame_.push_frame();
     push_resolution_nodes_frame_.push_frame();
@@ -266,6 +293,7 @@ void PNS_FRAME_HUB::pop_frame() {
     pop_resolution_nodes_frame_.pop_frame();
     pop_binding_owners_frame_.pop_frame();
     pop_mhu_frame_.pop_frame();
+    pop_binding_log_frame_.pop_frame();
     pop_bind_map_frame_.pop_frame();
     pop_active_goals_frame_.pop_frame();
     pop_elimination_backlog_frame_.pop_frame();
@@ -276,6 +304,7 @@ void PNS_FRAME_HUB::pop_frame() {
     pop_goal_candidate_rules_frame_.pop_frame();
     pop_goal_expr_frame_.pop_frame();
     pop_solver_frame_depth_frame_.pop_frame();
+    pop_lineage_frame_.pop_frame();
 }
 
 #undef PNS_FRAME_HUB

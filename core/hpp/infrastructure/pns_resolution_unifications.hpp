@@ -1,8 +1,6 @@
 #ifndef PNS_RESOLUTION_UNIFICATIONS_HPP
 #define PNS_RESOLUTION_UNIFICATIONS_HPP
 
-#include <deque>
-#include <stack>
 #include <unordered_map>
 #include <vector>
 #include "value_objects/pns_path.hpp"
@@ -20,14 +18,11 @@ struct pns_resolution_unifications {
     void pop_frame();
 
 private:
-    struct frame {
-        std::vector<const pns_path*> recorded_nodes_;
-    };
-
     using map_t = std::unordered_map<const pns_path*, pns_resolution_unification>;
 
     map_t unifications_;
-    std::stack<frame> frame_stack_;
+    std::vector<const pns_path*> recorded_nodes_;
+    std::vector<size_t> frame_starts_;
 };
 
 #endif

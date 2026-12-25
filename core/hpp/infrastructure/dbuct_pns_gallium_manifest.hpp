@@ -28,7 +28,6 @@
 #include "infrastructure/initial_goal_activator.hpp"
 #include "infrastructure/initial_goal_exprs.hpp"
 #include "infrastructure/initial_goals_activator.hpp"
-#include "infrastructure/lineage_pool.hpp"
 #include "infrastructure/make_initial_goal_lineage.hpp"
 #include "infrastructure/mcts_root_tree_node.hpp"
 #include "infrastructure/normalizer.hpp"
@@ -58,16 +57,16 @@
 
 #include "infrastructure/pns_active_goals.hpp"
 #include "infrastructure/pns_base_read_recorder.hpp"
-#include "infrastructure/pns_bind_map.hpp"
 #include "infrastructure/pns_binding_horizon.hpp"
+#include "infrastructure/pns_binding_log.hpp"
 #include "infrastructure/pns_binding_owners.hpp"
-#include "infrastructure/pns_clash_explainer.hpp"
 #include "infrastructure/pns_candidate_counting_activator.hpp"
+#include "infrastructure/pns_clash_explainer.hpp"
 #include "infrastructure/pns_clash_recording_head_adder.hpp"
-#include "infrastructure/pns_constrained_goal_chooser.hpp"
 #include "infrastructure/pns_clash_recording_router.hpp"
 #include "infrastructure/pns_conflict_goal_recorder.hpp"
 #include "infrastructure/pns_conflict_set_finder.hpp"
+#include "infrastructure/pns_constrained_goal_chooser.hpp"
 #include "infrastructure/pns_decision_counter.hpp"
 #include "infrastructure/pns_episode_runner.hpp"
 #include "infrastructure/pns_failed_alternatives_finder.hpp"
@@ -75,34 +74,37 @@
 #include "infrastructure/pns_frontier_budget.hpp"
 #include "infrastructure/pns_goal_clashes.hpp"
 #include "infrastructure/pns_goal_nogood_eliminations.hpp"
+#include "infrastructure/pns_goal_statistics_frame_hub.hpp"
+#include "infrastructure/pns_head_elimination_counting_deactivator.hpp"
+#include "infrastructure/pns_head_elimination_counts.hpp"
+#include "infrastructure/pns_lineage_pinning_path_interner.hpp"
+#include "infrastructure/pns_lineage_pool.hpp"
 #include "infrastructure/pns_nogood_child_finder.hpp"
 #include "infrastructure/pns_nogood_filter.hpp"
 #include "infrastructure/pns_nogood_learner.hpp"
 #include "infrastructure/pns_nogood_store.hpp"
-#include "infrastructure/pns_goal_statistics_frame_hub.hpp"
-#include "infrastructure/pns_head_elimination_counting_deactivator.hpp"
-#include "infrastructure/pns_head_elimination_counts.hpp"
 #include "infrastructure/pns_overlay_bind_map.hpp"
 #include "infrastructure/pns_owner_recording_binder.hpp"
-#include "infrastructure/pns_representative_tracking_active_goals.hpp"
-#include "infrastructure/pns_representative_tracking_binder.hpp"
-#include "infrastructure/pns_shared_representatives.hpp"
-#include "infrastructure/pns_survivor_counting_linker.hpp"
 #include "infrastructure/pns_path_advancer.hpp"
 #include "infrastructure/pns_path_cursor.hpp"
 #include "infrastructure/pns_path_decisions_collector.hpp"
 #include "infrastructure/pns_path_pool.hpp"
 #include "infrastructure/pns_path_resolutions_collector.hpp"
 #include "infrastructure/pns_representative_collector.hpp"
+#include "infrastructure/pns_representative_tracking_active_goals.hpp"
+#include "infrastructure/pns_representative_tracking_binder.hpp"
 #include "infrastructure/pns_resolution_explainer.hpp"
 #include "infrastructure/pns_resolution_nodes.hpp"
+#include "infrastructure/pns_resolution_reason_recorder.hpp"
 #include "infrastructure/pns_resolution_unification_finder.hpp"
 #include "infrastructure/pns_resolution_unifications.hpp"
+#include "infrastructure/pns_shared_binder.hpp"
 #include "infrastructure/pns_shared_degree_finder.hpp"
+#include "infrastructure/pns_shared_representatives.hpp"
 #include "infrastructure/pns_solver.hpp"
+#include "infrastructure/pns_survivor_counting_linker.hpp"
 #include "infrastructure/pns_turn_records.hpp"
 #include "infrastructure/pns_turn_taker.hpp"
-#include "infrastructure/pns_resolution_reason_recorder.hpp"
 
 #include "infrastructure/dbuct_pns_gallium_reward.hpp"
 #include "infrastructure/dbuct_pns_retractor.hpp"
@@ -112,7 +114,9 @@
 // candidates surviving head unification, over one plus the goals sharing its representatives), DBUCT chooses its
 // option, failed path prefixes are learned as nogoods, and a nogood with fewer decisions earns DBUCT a higher reward.
 struct dbuct_pns_gallium_manifest {
-    using shared_bind_map_t          = pns_bind_map<globalizer>;
+    using shared_bind_map_t          = dbuct_bind_map<globalizer>;
+    using binding_log_t              = pns_binding_log<globalizer>;
+    using shared_binder_t            = pns_shared_binder<binding_log_t, shared_bind_map_t>;
     using local_bind_map_t           = dbuct_bind_map<globalizer>;
     using local_bind_map_factory_t   = dbuct_bind_map_factory<globalizer>;
     using local_bind_map_pool_t      = pool_allocator<local_bind_map_t>;
@@ -138,14 +142,14 @@ struct dbuct_pns_gallium_manifest {
                                                                                 shared_representatives_t,
                                                                                 pns_active_goals>;
     using owner_recording_binder_t   = pns_owner_recording_binder<pns_path_cursor, pns_binding_owners,
-                                                                  shared_bind_map_t>;
+                                                                  shared_binder_t>;
     using tracking_binder_t          = pns_representative_tracking_binder<owner_recording_binder_t,
                                                                           shared_representatives_t>;
     using mhu_t                      = dbuct_mhu_elimination_generator<
                                            local_bind_map_t, tracking_binder_t, shared_bind_map_t,
                                            local_bind_map_pool_t, local_bind_map_pool_t, local_bind_map_pool_t,
                                            local_bind_map_factory_t, local_unifier_t, unifier_factory_t,
-                                           lineage_pool, expr_pool, globalizer, goal_candidate_rules_t>;
+                                           pns_lineage_pool, expr_pool, globalizer, goal_candidate_rules_t>;
     using clash_recording_head_adder_t = pns_clash_recording_head_adder<mhu_t, pns_path_cursor, pns_goal_clashes>;
 
     using get_resolution_rule_t         = get_resolution_rule<db>;
@@ -174,20 +178,20 @@ struct dbuct_pns_gallium_manifest {
                                                                             candidate_frame_offsets_t>;
     using clash_recording_router_t      = pns_clash_recording_router<unification_finder_t, elimination_router_t,
                                                                      pns_path_cursor, pns_goal_clashes>;
-    using get_unit_resolution_t         = get_unit_resolution<goal_candidate_rules_t, lineage_pool>;
-    using make_initial_goal_lineage_t   = make_initial_goal_lineage<lineage_pool>;
+    using get_unit_resolution_t         = get_unit_resolution<goal_candidate_rules_t, pns_lineage_pool>;
+    using make_initial_goal_lineage_t   = make_initial_goal_lineage<pns_lineage_pool>;
     using initial_goal_activator_t      = initial_goal_activator<initial_goal_exprs, make_initial_goal_lineage_t,
                                                                  goal_exprs_t, goal_candidate_rules_t,
                                                                  tracking_active_goals_t>;
-    using goal_candidates_deactivator_t = goal_candidates_deactivator<goal_candidate_rules_t, lineage_pool,
+    using goal_candidates_deactivator_t = goal_candidates_deactivator<goal_candidate_rules_t, pns_lineage_pool,
                                                                       candidate_deactivator_t>;
     using expr_querier_t                = expr_querier<db, db>;
     using querier_t                     = querier<goal_exprs_t, expr_querier_t>;
-    using goal_candidates_activator_t   = goal_candidates_activator<querier_t, lineage_pool,
+    using goal_candidates_activator_t   = goal_candidates_activator<querier_t, pns_lineage_pool,
                                                                     candidate_counting_activator_t,
                                                                     conflict_goal_recorder_t, unit_goal_detector_t,
                                                                     unit_goals_t>;
-    using subgoals_activator_t          = subgoals_activator<lineage_pool, goal_activator_t, db,
+    using subgoals_activator_t          = subgoals_activator<pns_lineage_pool, goal_activator_t, db,
                                                              goal_candidates_activator_t>;
     using initial_goals_activator_t     = initial_goals_activator<initial_goal_exprs, initial_goal_activator_t,
                                                                   make_initial_goal_lineage_t,
@@ -195,7 +199,7 @@ struct dbuct_pns_gallium_manifest {
     using resolver_t                    = resolver<goal_deactivator_t, subgoals_activator_t,
                                                    goal_candidates_deactivator_t, chosen_goal_candidates_t>;
 
-    using binding_horizon_t             = pns_binding_horizon<shared_bind_map_t, pns_binding_owners>;
+    using binding_horizon_t             = pns_binding_horizon<binding_log_t, pns_binding_owners>;
     using base_read_recorder_t          = pns_base_read_recorder<binding_horizon_t>;
     using overlay_bind_map_t            = pns_overlay_bind_map<globalizer, base_read_recorder_t>;
     using explaining_unifier_t          = unifier<globalizer, overlay_bind_map_t>;
@@ -217,6 +221,7 @@ struct dbuct_pns_gallium_manifest {
     using path_resolutions_collector_t  = pns_path_resolutions_collector<pns_path_cursor>;
 
     using hub_t = pns_frame_hub<
+        pns_lineage_pool, pns_lineage_pool,
         solver_frame_depth_tracker, solver_frame_depth_tracker,
         goal_exprs_t, goal_exprs_t,
         goal_candidate_rules_t, goal_candidate_rules_t,
@@ -227,6 +232,7 @@ struct dbuct_pns_gallium_manifest {
         elimination_backlog_t, elimination_backlog_t,
         pns_active_goals, pns_active_goals,
         shared_bind_map_t, shared_bind_map_t,
+        binding_log_t, binding_log_t,
         mhu_t, mhu_t,
         pns_binding_owners, pns_binding_owners,
         pns_resolution_nodes, pns_resolution_nodes,
@@ -241,16 +247,17 @@ struct dbuct_pns_gallium_manifest {
                                                             shared_representatives_t, shared_representatives_t>;
     using goal_chooser_t    = pns_constrained_goal_chooser<pns_active_goals, pns_head_elimination_counts,
                                                            shared_degree_finder_t>;
-    using nogood_child_finder_t = pns_nogood_child_finder<goal_candidate_rules_t, lineage_pool, pns_path_cursor,
+    using nogood_child_finder_t = pns_nogood_child_finder<goal_candidate_rules_t, pns_lineage_pool, pns_path_cursor,
                                                           pns_path_pool, pns_nogood_store>;
     using nogood_filter_t   = pns_nogood_filter<nogood_child_finder_t, mhu_t, candidate_deactivator_t,
                                                 pns_goal_nogood_eliminations>;
-    using path_advancer_t   = pns_path_advancer<pns_path_cursor, pns_path_pool, pns_path_pool, pns_frontier_budget,
-                                                pns_path_cursor>;
+    using pinning_interner_t = pns_lineage_pinning_path_interner<pns_lineage_pool, pns_path_pool>;
+    using path_advancer_t   = pns_path_advancer<pns_path_cursor, pns_path_pool, pinning_interner_t,
+                                                pns_frontier_budget, pns_path_cursor>;
     using rule_chooser_t    = dbuct_pns_rule_chooser<typename dbuct_t::chooser_t>;
     using turn_taker_t      = pns_turn_taker<goal_chooser_t, nogood_filter_t, conflict_goal_recorder_t,
                                              statistics_hub_t,
-                                             goal_candidate_rules_t, lineage_pool, rule_chooser_t, path_advancer_t,
+                                             goal_candidate_rules_t, pns_lineage_pool, rule_chooser_t, path_advancer_t,
                                              pns_decision_counter, solver_frame_depth_tracker, pns_decision_counter,
                                              pns_turn_records>;
     using reason_recorder_t = pns_resolution_reason_recorder<unification_finder_t, pns_resolution_unifications,
@@ -281,10 +288,12 @@ struct dbuct_pns_gallium_manifest {
 
     globalizer                     globalizer_;
     shared_bind_map_t              shared_bind_map_;
+    binding_log_t                  binding_log_;
+    shared_binder_t                shared_binder_;
     local_bind_map_factory_t       local_bind_map_factory_;
     local_bind_map_pool_t          local_bind_map_pool_;
     unifier_factory_t              unifier_factory_;
-    lineage_pool                   lineage_pool_;
+    pns_lineage_pool               lineage_pool_;
     ra_rule_id_set_factory         ra_rule_id_set_factory_;
     pns_active_goals               active_goals_;
     goal_exprs_t                   goal_exprs_;
@@ -361,6 +370,7 @@ struct dbuct_pns_gallium_manifest {
     path_resolutions_collector_t   path_resolutions_collector_;
     nogood_child_finder_t          nogood_child_finder_;
     nogood_filter_t                nogood_filter_;
+    pinning_interner_t             pinning_interner_;
     path_advancer_t                path_advancer_;
     rule_chooser_t                 rule_chooser_;
     goal_chooser_t                 goal_chooser_;

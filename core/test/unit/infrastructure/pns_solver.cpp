@@ -82,8 +82,8 @@ struct PnsSolverTest : public ::testing::Test {
     pns_path decision{.parent = nullptr, .resolution = nullptr, .depth = 4};
     pns_path other_decision{.parent = nullptr, .resolution = nullptr, .depth = 2};
     pns_turn_record decision_turn{.options = {}, .turn_count = 3, .decision_count = 3};
-    pns_conflict_set conflict_set{.decisions = {&decision}};
-    pns_conflict_set path_decisions{.decisions = {&decision, &other_decision}};
+    pns_conflict_set conflict_set = pns_conflict_set::of({&decision});
+    pns_conflict_set path_decisions = pns_conflict_set::of({&decision, &other_decision});
 
     NiceMock<MockActivateInitialGoals> activator;
     StrictMock<MockRunEpisode> episodes;

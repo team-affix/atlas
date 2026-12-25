@@ -1,6 +1,6 @@
 // Integration: Gallium's shared-representative tracking, fed through the real binding and goal-activation slots.
 // MHU commits a resolution's bindings through pns_representative_tracking_binder and pns_owner_recording_binder into
-// the shared pns_bind_map; goals enter and leave through pns_representative_tracking_active_goals; the index reads
+// the shared dbuct_bind_map; goals enter and leave through pns_representative_tracking_active_goals; the index reads
 // representatives through pns_representative_collector, and pns_shared_degree_finder reads the index.
 //
 // The contract checked here: two goals share a representative when their variables reach the same unbound variable
@@ -19,7 +19,6 @@
 #include "infrastructure/globalizer.hpp"
 #include "infrastructure/lineage_pool.hpp"
 #include "infrastructure/pns_active_goals.hpp"
-#include "infrastructure/pns_bind_map.hpp"
 #include "infrastructure/pns_binding_owners.hpp"
 #include "infrastructure/pns_owner_recording_binder.hpp"
 #include "infrastructure/pns_path_cursor.hpp"
@@ -36,7 +35,7 @@
 
 namespace {
 
-using shared_bind_map_t = pns_bind_map<globalizer>;
+using shared_bind_map_t = dbuct_bind_map<globalizer>;
 using local_bind_map_t = dbuct_bind_map<globalizer>;
 using local_pool_t = pool_allocator<local_bind_map_t>;
 using collector_t = pns_representative_collector<shared_bind_map_t, globalizer>;

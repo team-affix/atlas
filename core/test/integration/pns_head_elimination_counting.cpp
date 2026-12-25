@@ -24,7 +24,6 @@
 #include "infrastructure/globalizer.hpp"
 #include "infrastructure/lineage_pool.hpp"
 #include "infrastructure/pns_active_goals.hpp"
-#include "infrastructure/pns_bind_map.hpp"
 #include "infrastructure/pns_candidate_counting_activator.hpp"
 #include "infrastructure/pns_head_elimination_counting_deactivator.hpp"
 #include "infrastructure/pns_head_elimination_counts.hpp"
@@ -37,7 +36,7 @@
 
 namespace {
 
-using shared_bind_map_t = pns_bind_map<globalizer>;
+using shared_bind_map_t = dbuct_bind_map<globalizer>;
 using local_bind_map_t = dbuct_bind_map<globalizer>;
 using local_pool_t = pool_allocator<local_bind_map_t>;
 using mhu_t = dbuct_mhu_elimination_generator<

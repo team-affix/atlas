@@ -1,9 +1,8 @@
 #ifndef PNS_ACTIVE_GOALS_HPP
 #define PNS_ACTIVE_GOALS_HPP
 
-#include <list>
 #include <set>
-#include <stack>
+#include <vector>
 #include "value_objects/lineage.hpp"
 #include "value_objects/pns_active_goals_action.hpp"
 
@@ -21,17 +20,14 @@ struct pns_active_goals {
     void pop_frame();
 
 private:
-    struct frame {
-        std::list<pns_active_goals_action> actions_;
-    };
-
     using set_t = std::set<const goal_lineage*>;
 
     void log(pns_active_goals_action action);
     void undo_action(const pns_active_goals_action& action);
 
     set_t goals_;
-    std::stack<frame> frame_stack_;
+    std::vector<pns_active_goals_action> actions_;
+    std::vector<size_t> frame_starts_;
 };
 
 #endif

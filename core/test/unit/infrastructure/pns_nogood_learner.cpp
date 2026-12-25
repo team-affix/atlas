@@ -65,24 +65,24 @@ TEST_F(PnsNogoodLearnerTest, AnEmptyConflictSetRefutesWithoutLearning) {
 }
 
 TEST_F(PnsNogoodLearnerTest, TheNewestDecisionIsLearnedWithTheSetAndRetractedWhileItHasAnOpenOption) {
-    const pns_conflict_set conflict_set{.decisions = {&first, &third}};
+    const pns_conflict_set conflict_set = pns_conflict_set::of({&first, &third});
     EXPECT_CALL(store, insert_nogood(&third, conflict_set));
     EXPECT_EQ(learner.learn(conflict_set), std::optional<const pns_path*>{&third});
 }
 
 TEST_F(PnsNogoodLearnerTest, WhenEveryOptionFailedTheSetsMergeAndTheNextNewestDecisionIsLearned) {
     ON_CALL(alternatives, find_failed_alternatives(&third))
-        .WillByDefault(Return(pns_conflict_set{.decisions = {&second}}));
+        .WillByDefault(Return(pns_conflict_set::of({&second})));
     ON_CALL(goal_reasons, find_conflict_set(&third_goal))
-        .WillByDefault(Return(pns_conflict_set{.decisions = {&first}}));
+        .WillByDefault(Return(pns_conflict_set::of({&first})));
     InSequence order;
-    EXPECT_CALL(store, insert_nogood(&third, (pns_conflict_set{.decisions = {&third}})));
-    EXPECT_CALL(store, insert_nogood(&second, (pns_conflict_set{.decisions = {&first, &second}})));
-    EXPECT_EQ(learner.learn(pns_conflict_set{.decisions = {&third}}), std::optional<const pns_path*>{&second});
+    EXPECT_CALL(store, insert_nogood(&third, pns_conflict_set::of({&third})));
+    EXPECT_CALL(store, insert_nogood(&second, pns_conflict_set::of({&first, &second})));
+    EXPECT_EQ(learner.learn(pns_conflict_set::of({&third})), std::optional<const pns_path*>{&second});
 }
 
 TEST_F(PnsNogoodLearnerTest, MergingDownToNoDecisionRefutes) {
     ON_CALL(alternatives, find_failed_alternatives(&first)).WillByDefault(Return(pns_conflict_set{}));
-    EXPECT_CALL(store, insert_nogood(&first, (pns_conflict_set{.decisions = {&first}})));
-    EXPECT_FALSE(learner.learn(pns_conflict_set{.decisions = {&first}}).has_value());
+    EXPECT_CALL(store, insert_nogood(&first, pns_conflict_set::of({&first})));
+    EXPECT_FALSE(learner.learn(pns_conflict_set::of({&first})).has_value());
 }

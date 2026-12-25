@@ -1,10 +1,10 @@
 #include "infrastructure/pns_head_elimination_counts.hpp"
-#include <deque>
 #include "debug_assert.hpp"
 
 pns_head_elimination_counts::pns_head_elimination_counts()
     : counts_()
-    , frame_stack_(std::deque<frame>{frame{}}) {}
+    , assigns_()
+    , frame_starts_() {}
 
 void pns_head_elimination_counts::count_candidate(const goal_lineage* gl) {
     const auto it = counts_.find(gl);
@@ -30,21 +30,23 @@ double pns_head_elimination_counts::find_survivor_fraction(const goal_lineage* g
 }
 
 void pns_head_elimination_counts::push_frame() {
-    frame_stack_.push(frame{});
+    frame_starts_.push_back(assigns_.size());
 }
 
 void pns_head_elimination_counts::pop_frame() {
-    DEBUG_ASSERT(frame_stack_.size() > 1);
-    const std::vector<pns_candidate_counts_assign>& assigns = frame_stack_.top().assigns_;
-    for (auto it = assigns.rbegin(); it != assigns.rend(); ++it)
-        undo_action(*it);
-    frame_stack_.pop();
+    DEBUG_ASSERT(!frame_starts_.empty());
+    const size_t frame_start = frame_starts_.back();
+    while (assigns_.size() > frame_start) {
+        undo_action(assigns_.back());
+        assigns_.pop_back();
+    }
+    frame_starts_.pop_back();
 }
 
 void pns_head_elimination_counts::assign(const goal_lineage* gl, pns_candidate_counts counts) {
     const auto it = counts_.find(gl);
     const pns_candidate_counts previous = it == counts_.end() ? pns_candidate_counts{0, 0} : it->second;
-    frame_stack_.top().assigns_.push_back(pns_candidate_counts_assign{gl, previous});
+    assigns_.push_back(pns_candidate_counts_assign{gl, previous});
     counts_[gl] = counts;
 }
 

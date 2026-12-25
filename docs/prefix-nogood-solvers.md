@@ -64,10 +64,15 @@ constrained goal by two of them:
   variables, at any depth inside the functors it is bound to. A goal's degree is, summed over its representatives, how
   many other active goals reach the same representative.
 
-The chosen goal has the lowest fraction ÷ (1 + degree). A tie goes to the goal listed first: the active goals
-(`pns_active_goals`) are listed by lineage address, and Gallium never trims its lineage pool, so the same goals always
-list in the same order and the choice still depends only on the path. **(unconfirmed)** This is close to the dom/deg
-rule of CSP solving (smallest domain over degree), with the domain taken relative to its original size.
+The chosen goal has the lowest fraction ÷ (1 + degree). **(unconfirmed)** This is close to the dom/deg rule of CSP
+solving (smallest domain over degree), with the domain taken relative to its original size.
+
+A tie goes to the goal listed first: the active goals (`pns_active_goals`) are listed by lineage address, and
+Gallium's lineage pool (`pns_lineage_pool`) keeps every goal lineage for the whole run, so the same goals always list
+in the same order and the choice still depends only on the path. Resolution lineages are not all kept: popping a frame
+forgets the ones first made since it was pushed, unless an interned path node holds them
+(`pns_lineage_pinning_path_interner` pins a node's resolution as it interns it). Most of them are candidates
+eliminated at activation, so without this the pool would grow with every candidate ever activated.
 
 Each statistic is kept by its own tracker, updated as the search goes rather than recomputed for each choice:
 `pns_head_elimination_counts` counts each goal's candidates and survivors, and `pns_shared_representatives` keeps
@@ -113,8 +118,10 @@ and Porto's "Selective Backtracking for Logic Programs" and Bruynooghe's "Intell
 
 **(unconfirmed)** A clash's bindings are found by unifying the eliminated candidate's goal and head again during
 analysis, over a scratch map layered on the shared bindings, and recording every shared binding the unification
-reads. Within an episode the shared bindings only grow, so the clash still holds then. The shared bind map does not
-path-compress, so the chain X → Y → a is still there to read.
+reads. Within an episode the shared bindings only grow, so the clash still holds then. The shared bindings are kept
+in two places, each for one job: search resolves variables through `dbuct_bind_map`, which path-compresses, and
+`pns_binding_log` keeps every binding exactly as it was made, so analysis can still read the chain X → Y → a link by
+link. `pns_shared_binder` makes each shared binding in both.
 
 **(unconfirmed)** Two details keep that re-unification sound:
 
@@ -195,3 +202,14 @@ This differs from the existing solvers.
 
 After a solution is reported, the solver records the full solution path as a nogood whose conflict set is every
 decision on it, so the next model found is a different one. `REFUTED` then means there are no more models.
+
+## Allocation
+
+Gallium's per-turn state is undone frame by frame, so anything that allocates on each frame costs time on every turn.
+Its own stores keep one flat undo log each, marked at every push, rather than a container per frame. The shared
+multi-head unification (`dbuct_mhu_elimination_generator`) does the same: one flat undo log, and small lists in place
+of per-frame lists and nested hash sets. Conflict sets are sorted vectors, and the conflict-set finder reuses its work
+lists between searches.
+
+The allocator matters more. On the Pythagorean example over 50,000 episodes, running under jemalloc or mimalloc
+instead of glibc's allocator made each unit of work about a third cheaper. Atlas links neither.

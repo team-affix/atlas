@@ -41,8 +41,8 @@ struct PnsFailedAlternativesFinderTest : public ::testing::Test {
     pns_path alternative_b{.parent = &earlier, .resolution = &option_b};
     pns_path alternative_c{.parent = &earlier, .resolution = &option_c};
     pns_turn_record turn{.options = {&option_a, &option_b, &option_c}, .turn_count = 2, .decision_count = 2};
-    pns_conflict_set b_failed{.decisions = {&alternative_b, &root_decision}};
-    pns_conflict_set c_failed{.decisions = {&alternative_c, &earlier}};
+    pns_conflict_set b_failed = pns_conflict_set::of({&alternative_b, &root_decision});
+    pns_conflict_set c_failed = pns_conflict_set::of({&alternative_c, &earlier});
 
     NiceMock<MockFindTurn> turns;
     NiceMock<MockFindPath> paths;
@@ -58,7 +58,7 @@ TEST_F(PnsFailedAlternativesFinderTest, WhenEveryOtherOptionFailedTheirSetsAreMe
     ON_CALL(nogoods, find_nogood(&alternative_c)).WillByDefault(Return(&c_failed));
     const std::optional<pns_conflict_set> merged = finder.find_failed_alternatives(&decision);
     ASSERT_TRUE(merged.has_value());
-    EXPECT_EQ(merged.value().decisions, (std::set<const pns_path*>{&root_decision, &earlier}));
+    EXPECT_EQ(merged.value().decisions, pns_conflict_set::of({&root_decision, &earlier}).decisions);
 }
 
 TEST_F(PnsFailedAlternativesFinderTest, AnOptionThatIsNoNogoodIsStillOpen) {

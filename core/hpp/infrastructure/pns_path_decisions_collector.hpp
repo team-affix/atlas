@@ -1,6 +1,8 @@
 #ifndef PNS_PATH_DECISIONS_COLLECTOR_HPP
 #define PNS_PATH_DECISIONS_COLLECTOR_HPP
 
+#include <utility>
+#include <vector>
 #include "value_objects/pns_conflict_set.hpp"
 #include "value_objects/pns_path.hpp"
 #include "value_objects/pns_turn_record.hpp"
@@ -26,15 +28,15 @@ PNS_PATH_DECISIONS_COLLECTOR::pns_path_decisions_collector(IGetCurrentPath& get_
 
 PNS_PATH_DECISIONS_COLLECTOR_TEMPLATE
 pns_conflict_set PNS_PATH_DECISIONS_COLLECTOR::collect_decisions() const {
-    pns_conflict_set decisions{};
+    std::vector<const pns_path*> decisions;
     for (const pns_path* node = get_current_path_.current(); node != nullptr; node = node->parent) {
         const pns_turn_record* turn = find_turn_.find_turn(node);
         const bool decision = turn != nullptr && turn->options.size() >= 2;
         if (!decision)
             continue;
-        decisions.decisions.insert(node);
+        decisions.push_back(node);
     }
-    return decisions;
+    return pns_conflict_set::of(std::move(decisions));
 }
 
 #undef PNS_PATH_DECISIONS_COLLECTOR

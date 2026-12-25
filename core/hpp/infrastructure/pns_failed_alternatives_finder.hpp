@@ -2,6 +2,8 @@
 #define PNS_FAILED_ALTERNATIVES_FINDER_HPP
 
 #include <optional>
+#include <utility>
+#include <vector>
 #include "value_objects/pns_conflict_set.hpp"
 #include "value_objects/pns_path.hpp"
 #include "value_objects/pns_turn_record.hpp"
@@ -35,7 +37,7 @@ PNS_FAILED_ALTERNATIVES_FINDER_TEMPLATE
 std::optional<pns_conflict_set> PNS_FAILED_ALTERNATIVES_FINDER::find_failed_alternatives(const pns_path* decision) {
     const pns_turn_record* turn = find_turn_.find_turn(decision);
     DEBUG_ASSERT(turn != nullptr);
-    pns_conflict_set merged{};
+    std::vector<const pns_path*> merged;
     for (const resolution_lineage* option : turn->options) {
         if (option == decision->resolution)
             continue;
@@ -48,10 +50,10 @@ std::optional<pns_conflict_set> PNS_FAILED_ALTERNATIVES_FINDER::find_failed_alte
         for (const pns_path* blamed : failed->decisions) {
             if (blamed == alternative)
                 continue;
-            merged.decisions.insert(blamed);
+            merged.push_back(blamed);
         }
     }
-    return merged;
+    return pns_conflict_set::of(std::move(merged));
 }
 
 #undef PNS_FAILED_ALTERNATIVES_FINDER

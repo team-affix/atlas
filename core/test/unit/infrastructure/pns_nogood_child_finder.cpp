@@ -6,6 +6,7 @@
 #include "value_objects/pns_conflict_set.hpp"
 
 using ::testing::_;
+using ::testing::AnyNumber;
 using ::testing::NiceMock;
 using ::testing::Return;
 using ::testing::ReturnRef;
@@ -16,8 +17,8 @@ struct MockGetGoalCandidateRuleIds {
     MOCK_METHOD(const ra_rule_id_set&, get, (const goal_lineage*), (const));
 };
 
-struct MockMakeResolutionLineage {
-    MOCK_METHOD(const resolution_lineage*, make_resolution_lineage, (const goal_lineage*, rule_id));
+struct MockFindResolutionLineage {
+    MOCK_METHOD(const resolution_lineage*, find_resolution_lineage, (const goal_lineage*, rule_id), (const));
 };
 
 struct MockGetCurrentPath {
@@ -32,17 +33,19 @@ struct MockFindNogood {
     MOCK_METHOD(const pns_conflict_set*, find_nogood, (const pns_path*), (const));
 };
 
-// The goal has candidates 0, 1 and 2. Candidate 0's child path is a nogood, 1's was walked and is not, and 2's was
-// never walked.
+// The goal has candidates 0, 1, 2 and 3. Candidate 0's child path is a nogood, 1's was walked and is not, 2's was
+// never walked, and 3's lineage is not in the pool.
 struct PnsNogoodChildFinderTest : public ::testing::Test {
     PnsNogoodChildFinderTest() {
         candidates.insert(0);
         candidates.insert(1);
         candidates.insert(2);
+        candidates.insert(3);
         ON_CALL(candidate_rules, get(&goal)).WillByDefault(ReturnRef(candidates));
-        ON_CALL(lineages, make_resolution_lineage(&goal, 0)).WillByDefault(Return(&option_0));
-        ON_CALL(lineages, make_resolution_lineage(&goal, 1)).WillByDefault(Return(&option_1));
-        ON_CALL(lineages, make_resolution_lineage(&goal, 2)).WillByDefault(Return(&option_2));
+        ON_CALL(lineages, find_resolution_lineage(&goal, 0)).WillByDefault(Return(&option_0));
+        ON_CALL(lineages, find_resolution_lineage(&goal, 1)).WillByDefault(Return(&option_1));
+        ON_CALL(lineages, find_resolution_lineage(&goal, 2)).WillByDefault(Return(&option_2));
+        ON_CALL(lineages, find_resolution_lineage(&goal, 3)).WillByDefault(Return(nullptr));
         ON_CALL(cursor, current()).WillByDefault(Return(&current));
         ON_CALL(paths, find_path(_, _)).WillByDefault(Return(nullptr));
         ON_CALL(paths, find_path(&current, &option_0)).WillByDefault(Return(&child_0));
@@ -58,15 +61,15 @@ struct PnsNogoodChildFinderTest : public ::testing::Test {
     pns_path current{.parent = nullptr, .resolution = nullptr, .depth = 1};
     pns_path child_0{.parent = &current, .resolution = &option_0, .depth = 2};
     pns_path child_1{.parent = &current, .resolution = &option_1, .depth = 2};
-    pns_conflict_set child_0_failed{.decisions = {&child_0}};
+    pns_conflict_set child_0_failed = pns_conflict_set::of({&child_0});
     ra_rule_id_set candidates;
 
     NiceMock<MockGetGoalCandidateRuleIds> candidate_rules;
-    NiceMock<MockMakeResolutionLineage> lineages;
+    NiceMock<MockFindResolutionLineage> lineages;
     NiceMock<MockGetCurrentPath> cursor;
     NiceMock<MockFindPath> paths;
     NiceMock<MockFindNogood> nogoods;
-    pns_nogood_child_finder<NiceMock<MockGetGoalCandidateRuleIds>, NiceMock<MockMakeResolutionLineage>,
+    pns_nogood_child_finder<NiceMock<MockGetGoalCandidateRuleIds>, NiceMock<MockFindResolutionLineage>,
                             NiceMock<MockGetCurrentPath>, NiceMock<MockFindPath>, NiceMock<MockFindNogood>>
         finder{candidate_rules, lineages, cursor, paths, nogoods};
 
@@ -94,7 +97,7 @@ TEST_F(PnsNogoodChildFinderTest, AGoalWithNoNogoodChildrenYieldsNothing) {
 }
 
 TEST_F(PnsNogoodChildFinderTest, EveryNogoodChildIsYieldedEvenIfTheConsumerEliminatesCandidatesMeanwhile) {
-    pns_conflict_set child_1_failed{.decisions = {&child_1}};
+    pns_conflict_set child_1_failed = pns_conflict_set::of({&child_1});
     ON_CALL(nogoods, find_nogood(&child_1)).WillByDefault(Return(&child_1_failed));
     std::vector<pns_nogood_child> found;
     auto nogood_children = finder.find_nogood_children(&goal);
@@ -107,4 +110,10 @@ TEST_F(PnsNogoodChildFinderTest, EveryNogoodChildIsYieldedEvenIfTheConsumerElimi
         found.push_back(nogood_child);
     }
     EXPECT_EQ(found.size(), 2u);
+}
+
+TEST_F(PnsNogoodChildFinderTest, ACandidateWithoutALineageIsSkippedWithoutLookingForItsPath) {
+    EXPECT_CALL(paths, find_path(_, _)).Times(AnyNumber());
+    EXPECT_CALL(paths, find_path(&current, nullptr)).Times(0);
+    find_all();
 }
