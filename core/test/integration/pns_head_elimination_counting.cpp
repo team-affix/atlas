@@ -18,7 +18,6 @@
 #include "infrastructure/dbuct_frame_bump_allocator.hpp"
 #include "infrastructure/dbuct_goal_candidate_rules.hpp"
 #include "infrastructure/dbuct_goal_exprs.hpp"
-#include "infrastructure/dbuct_mhu_elimination_generator.hpp"
 #include "infrastructure/elimination_router.hpp"
 #include "infrastructure/expr_pool.hpp"
 #include "infrastructure/globalizer.hpp"
@@ -27,6 +26,7 @@
 #include "infrastructure/pns_candidate_counting_activator.hpp"
 #include "infrastructure/pns_head_elimination_counting_deactivator.hpp"
 #include "infrastructure/pns_head_elimination_counts.hpp"
+#include "infrastructure/pns_mhu_elimination_generator.hpp"
 #include "infrastructure/pns_survivor_counting_linker.hpp"
 #include "infrastructure/pool_allocator.hpp"
 #include "infrastructure/ra_rule_id_set_factory.hpp"
@@ -39,7 +39,7 @@ namespace {
 using shared_bind_map_t = dbuct_bind_map<globalizer>;
 using local_bind_map_t = dbuct_bind_map<globalizer>;
 using local_pool_t = pool_allocator<local_bind_map_t>;
-using mhu_t = dbuct_mhu_elimination_generator<
+using mhu_t = pns_mhu_elimination_generator<
     local_bind_map_t, shared_bind_map_t, shared_bind_map_t, local_pool_t, local_pool_t, local_pool_t,
     dbuct_bind_map_factory<globalizer>, unifier<globalizer, local_bind_map_t>,
     unifier_factory<globalizer, local_bind_map_t>, lineage_pool, expr_pool, globalizer, dbuct_goal_candidate_rules>;

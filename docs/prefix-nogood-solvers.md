@@ -64,13 +64,15 @@ constrained goal by two of them:
   variables, at any depth inside the functors it is bound to. A goal's degree is, summed over its representatives, how
   many other active goals reach the same representative.
 
-The chosen goal has the lowest fraction ÷ (1 + degree). A tie goes to the goal listed first: the active goals
-(`pns_active_goals`) are listed by lineage address, and Gallium's lineage pool (`pns_lineage_pool`) keeps every goal
-lineage for the whole run, so the same goals always list in the same order and the choice still depends only on the
-path. Resolution lineages are not all kept: popping a frame forgets the ones first made since it was pushed, unless an
-interned path node holds them (`pns_lineage_pinning_path_interner` pins a node's resolution as it interns it). Most of
-them are candidates eliminated at activation, so without this the pool would grow with every candidate ever activated. **(unconfirmed)** This is close to the dom/deg
-rule of CSP solving (smallest domain over degree), with the domain taken relative to its original size.
+The chosen goal has the lowest fraction ÷ (1 + degree). **(unconfirmed)** This is close to the dom/deg rule of CSP
+solving (smallest domain over degree), with the domain taken relative to its original size.
+
+A tie goes to the goal listed first: the active goals (`pns_active_goals`) are listed by lineage address, and
+Gallium's lineage pool (`pns_lineage_pool`) keeps every goal lineage for the whole run, so the same goals always list
+in the same order and the choice still depends only on the path. Resolution lineages are not all kept: popping a frame
+forgets the ones first made since it was pushed, unless an interned path node holds them
+(`pns_lineage_pinning_path_interner` pins a node's resolution as it interns it). Most of them are candidates
+eliminated at activation, so without this the pool would grow with every candidate ever activated.
 
 Each statistic is kept by its own tracker, updated as the search goes rather than recomputed for each choice:
 `pns_head_elimination_counts` counts each goal's candidates and survivors, and `pns_shared_representatives` keeps
@@ -200,3 +202,15 @@ This differs from the existing solvers.
 
 After a solution is reported, the solver records the full solution path as a nogood whose conflict set is every
 decision on it, so the next model found is a different one. `REFUTED` then means there are no more models.
+
+## Allocation
+
+Gallium's per-turn state is undone frame by frame, so anything that allocates on each frame costs time on every turn.
+Its own stores keep one flat undo log each, marked at every push, rather than a container per frame. Gallium also
+runs its own copy of multi-head unification, `pns_mhu_elimination_generator`: it does what
+`dbuct_mhu_elimination_generator` does (`pns_mhu_elimination_generator_equivalence` checks this) with flat undo logs
+and small lists in place of the per-frame lists and nested hash sets, and the other solvers keep the original.
+Conflict sets are sorted vectors, and the conflict-set finder reuses its work lists between searches.
+
+The allocator matters more. On the Pythagorean example over 50,000 episodes, running under jemalloc or
+mimalloc instead of glibc's allocator made each unit of work about a third cheaper. Atlas links neither.

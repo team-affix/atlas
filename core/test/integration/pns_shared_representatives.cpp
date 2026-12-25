@@ -14,12 +14,12 @@
 #include "infrastructure/dbuct_bind_map_factory.hpp"
 #include "infrastructure/dbuct_goal_candidate_rules.hpp"
 #include "infrastructure/dbuct_goal_exprs.hpp"
-#include "infrastructure/dbuct_mhu_elimination_generator.hpp"
 #include "infrastructure/expr_pool.hpp"
 #include "infrastructure/globalizer.hpp"
 #include "infrastructure/lineage_pool.hpp"
 #include "infrastructure/pns_active_goals.hpp"
 #include "infrastructure/pns_binding_owners.hpp"
+#include "infrastructure/pns_mhu_elimination_generator.hpp"
 #include "infrastructure/pns_owner_recording_binder.hpp"
 #include "infrastructure/pns_path_cursor.hpp"
 #include "infrastructure/pns_representative_collector.hpp"
@@ -45,7 +45,7 @@ using tracking_goals_t = pns_representative_tracking_active_goals<pns_active_goa
                                                                   pns_active_goals>;
 using owner_binder_t = pns_owner_recording_binder<pns_path_cursor, pns_binding_owners, shared_bind_map_t>;
 using tracking_binder_t = pns_representative_tracking_binder<owner_binder_t, index_t>;
-using mhu_t = dbuct_mhu_elimination_generator<
+using mhu_t = pns_mhu_elimination_generator<
     local_bind_map_t, tracking_binder_t, shared_bind_map_t, local_pool_t, local_pool_t, local_pool_t,
     dbuct_bind_map_factory<globalizer>, unifier<globalizer, local_bind_map_t>,
     unifier_factory<globalizer, local_bind_map_t>, lineage_pool, expr_pool, globalizer, dbuct_goal_candidate_rules>;

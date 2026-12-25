@@ -52,7 +52,6 @@
 #include "infrastructure/dbuct_frame_bump_allocator.hpp"
 #include "infrastructure/dbuct_goal_candidate_rules.hpp"
 #include "infrastructure/dbuct_goal_exprs.hpp"
-#include "infrastructure/dbuct_mhu_elimination_generator.hpp"
 #include "infrastructure/dbuct_unit_goals.hpp"
 
 #include "infrastructure/pns_active_goals.hpp"
@@ -79,6 +78,7 @@
 #include "infrastructure/pns_head_elimination_counts.hpp"
 #include "infrastructure/pns_lineage_pinning_path_interner.hpp"
 #include "infrastructure/pns_lineage_pool.hpp"
+#include "infrastructure/pns_mhu_elimination_generator.hpp"
 #include "infrastructure/pns_nogood_child_finder.hpp"
 #include "infrastructure/pns_nogood_filter.hpp"
 #include "infrastructure/pns_nogood_learner.hpp"
@@ -145,7 +145,7 @@ struct dbuct_pns_gallium_manifest {
                                                                   shared_binder_t>;
     using tracking_binder_t          = pns_representative_tracking_binder<owner_recording_binder_t,
                                                                           shared_representatives_t>;
-    using mhu_t                      = dbuct_mhu_elimination_generator<
+    using mhu_t                      = pns_mhu_elimination_generator<
                                            local_bind_map_t, tracking_binder_t, shared_bind_map_t,
                                            local_bind_map_pool_t, local_bind_map_pool_t, local_bind_map_pool_t,
                                            local_bind_map_factory_t, local_unifier_t, unifier_factory_t,
