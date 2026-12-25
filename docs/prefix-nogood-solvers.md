@@ -35,6 +35,17 @@ the order on every path, and nogoods are stored as failed path prefixes.
 
 ## Unit goals and resolution order
 
+Which goal is resolved next at a path is chosen once, the first time the search stands at that path, and stored for
+it (`pns_goal_choice_cache`). Every later visit takes the stored choice, a unit goal or a turn alike, without
+choosing again (`pns_cached_goal_chooser`). The choice made on a first visit cannot depend on anything learned beyond
+the path, since nothing beyond it has been searched yet. Recomputing it on each visit would rely on every input to the
+choice following from the path alone, and an input that does not would give the same resolutions a different order,
+which path-keyed nogoods miss. That happened before the cache: pending unit goals were taken in the order they were
+detected, which could differ between visits, so the same solution was reported more than once. On a first visit,
+`pns_unit_first_goal_chooser` takes a pending unit goal if there is one, otherwise the goal choice's goal. A unit
+goal resolved through a stored choice can still be pending, so pending unit goals that are no longer active are
+passed over (`pns_active_unit_goal_popper`).
+
 A goal can become unit, with only one candidate left, in two ways, and the two are handled differently. If
 unification with the current bindings eliminated its other candidates, that depends only on the path, so resolving it
 immediately as a forced resolution keeps the order deterministic for that path. If a nogood eliminated its other
@@ -201,7 +212,8 @@ This differs from the existing solvers.
 ## Solutions
 
 After a solution is reported, the solver records the full solution path as a nogood whose conflict set is every
-decision on it, so the next model found is a different one. `REFUTED` then means there are no more models.
+decision on it. Since the goal resolved next at each path is fixed, the same resolutions are always reached by the same
+path, so the next solution found uses a different set of resolutions. `REFUTED` then means there are no more.
 
 ## Allocation
 

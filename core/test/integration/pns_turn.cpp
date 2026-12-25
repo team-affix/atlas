@@ -48,10 +48,6 @@ using ::testing::Return;
 
 namespace {
 
-struct MockChooseGoal {
-    MOCK_METHOD(const goal_lineage*, choose_goal, (), (const));
-};
-
 struct MockChooseOption {
     MOCK_METHOD(const resolution_lineage*, choose_option, (const std::vector<const resolution_lineage*>&));
 };
@@ -72,8 +68,8 @@ using conflict_recorder_t = pns_conflict_goal_recorder<conflict_detector<dbuct_g
 using pinning_interner_t = pns_lineage_pinning_path_interner<pns_lineage_pool, pns_path_pool>;
 using advancer_t = pns_path_advancer<pns_path_cursor, pns_path_pool, pinning_interner_t, pns_frontier_budget,
                                      pns_path_cursor>;
-using turn_taker_t = pns_turn_taker<NiceMock<MockChooseGoal>, nogood_filter_t, conflict_recorder_t,
-                                    solver_frame_depth_tracker, dbuct_goal_candidate_rules, pns_lineage_pool,
+using turn_taker_t = pns_turn_taker<nogood_filter_t, conflict_recorder_t, solver_frame_depth_tracker,
+                                    dbuct_goal_candidate_rules, pns_lineage_pool,
                                     NiceMock<MockChooseOption>, advancer_t, pns_decision_counter,
                                     solver_frame_depth_tracker, pns_decision_counter, pns_turn_records>;
 
@@ -106,22 +102,20 @@ struct PnsTurnIntegrationTest : public ::testing::Test {
     nogood_filter_t filter{nogood_child_finder, mhu, deactivator, nogood_eliminations};
     pinning_interner_t pinning_interner{lineages, paths};
     advancer_t advancer{cursor, paths, pinning_interner, budget, cursor};
-    NiceMock<MockChooseGoal> goal_chooser;
     NiceMock<MockChooseOption> option_chooser;
-    turn_taker_t turn_taker{goal_chooser, filter, conflict_recorder, depth, candidates, lineages, option_chooser,
-                            advancer, decisions, depth, decisions, turns};
+    turn_taker_t turn_taker{filter, conflict_recorder, depth, candidates, lineages, option_chooser, advancer, decisions,
+                            depth, decisions, turns};
 
     const expr* goal_expr = pool.make_functor(functors.id("p"), {pool.make_var(0)});
     const goal_lineage* goal = lineages.make_goal_lineage(nullptr, 0);
     const resolution_lineage* first = lineages.make_resolution_lineage(goal, rule_id{0});
     const resolution_lineage* second = lineages.make_resolution_lineage(goal, rule_id{1});
 
-    // The goal p(X) has two linked candidates, p(a) and p(b), whose heads are in MHU; the goal chooser picks it.
+    // The goal p(X) has two linked candidates, p(a) and p(b), whose heads are in MHU; each test gives it its turn.
     PnsTurnIntegrationTest() {
         candidates.insert(goal);
         add_candidate(first, "a", 1);
         add_candidate(second, "b", 2);
-        ON_CALL(goal_chooser, choose_goal()).WillByDefault(Return(goal));
     }
 
     void add_candidate(const resolution_lineage* rl, const char* constant, uint32_t offset) {
@@ -142,7 +136,7 @@ TEST_F(PnsTurnIntegrationTest, ANogoodChildIsEliminatedBeforeTheChoiceAndItsNogo
     learn_nogood(first);
     EXPECT_CALL(option_chooser, choose_option(ElementsAre(second))).WillOnce(Return(second));
 
-    EXPECT_EQ(turn_taker.take_turn(), std::optional<const resolution_lineage*>{second});
+    EXPECT_EQ(turn_taker.take_turn(goal), std::optional<const resolution_lineage*>{second});
 
     EXPECT_FALSE(candidates.get(goal).contains(rule_id{0}));
     EXPECT_EQ(nogood_eliminations.get_nogood_eliminations(goal),
@@ -159,7 +153,7 @@ TEST_F(PnsTurnIntegrationTest, AGoalWhoseChildrenAreAllNogoodsIsAConflictFoundBe
     const size_t depth_before = depth.solver_frame_depth();
     EXPECT_CALL(option_chooser, choose_option(_)).Times(0);
 
-    EXPECT_FALSE(turn_taker.take_turn().has_value());
+    EXPECT_FALSE(turn_taker.take_turn(goal).has_value());
 
     EXPECT_EQ(conflict_recorder.find_conflict_goal(), goal);
     EXPECT_EQ(depth.solver_frame_depth(), depth_before);
@@ -170,7 +164,7 @@ TEST_F(PnsTurnIntegrationTest, AGoalWhoseChildrenAreAllNogoodsIsAConflictFoundBe
 TEST_F(PnsTurnIntegrationTest, TwoOptionsMakeADecisionAndANewChildPathIsCharged) {
     EXPECT_CALL(option_chooser, choose_option(ElementsAre(first, second))).WillOnce(Return(second));
 
-    EXPECT_EQ(turn_taker.take_turn(), std::optional<const resolution_lineage*>{second});
+    EXPECT_EQ(turn_taker.take_turn(goal), std::optional<const resolution_lineage*>{second});
 
     const pns_path* child = paths.find_path(nullptr, second);
     ASSERT_NE(child, nullptr);
@@ -187,7 +181,7 @@ TEST_F(PnsTurnIntegrationTest, WalkingBackDownAnInternedChildPathIsNotCharged) {
     const pns_path* interned = paths.intern_path(nullptr, second);
     EXPECT_CALL(option_chooser, choose_option(_)).WillOnce(Return(second));
 
-    EXPECT_EQ(turn_taker.take_turn(), std::optional<const resolution_lineage*>{second});
+    EXPECT_EQ(turn_taker.take_turn(goal), std::optional<const resolution_lineage*>{second});
 
     EXPECT_EQ(cursor.current(), interned);
     EXPECT_FALSE(budget.is_spent());

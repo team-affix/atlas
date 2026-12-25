@@ -31,6 +31,7 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
     , solver_frame_depth_tracker_()
     , path_pool_()
     , nogood_store_()
+    , goal_choice_cache_()
     , frontier_budget_(frontier_budget)
     , path_cursor_()
     , decision_counter_()
@@ -131,13 +132,16 @@ dbuct_pns_gallium_manifest::dbuct_pns_gallium_manifest(
     , path_advancer_(path_cursor_, path_pool_, pinning_interner_, frontier_budget_, path_cursor_)
     , rule_chooser_(dbuct_.chooser)
     , goal_chooser_(active_goals_, head_elimination_counts_, shared_degree_finder_)
-    , turn_taker_(goal_chooser_, nogood_filter_, conflict_goal_recorder_, statistics_hub_, goal_candidate_rules_,
+    , unit_goal_popper_(unit_goals_, active_goals_)
+    , unit_first_goal_chooser_(unit_goal_popper_, goal_chooser_)
+    , cached_goal_chooser_(path_cursor_, goal_choice_cache_, unit_first_goal_chooser_, goal_choice_cache_)
+    , turn_taker_(nogood_filter_, conflict_goal_recorder_, statistics_hub_, goal_candidate_rules_,
                   lineage_pool_, rule_chooser_, path_advancer_, decision_counter_, solver_frame_depth_tracker_,
                   decision_counter_, turn_records_)
     , reason_recorder_(unification_finder_, resolution_unifications_, resolution_nodes_)
-    , episode_runner_(frontier_budget_, solution_detector_, frontier_budget_, unit_goals_, get_unit_resolution_,
-                      path_advancer_, turn_taker_, path_cursor_, reason_recorder_, mhu_, clash_recording_router_,
-                      conflict_goal_recorder_, unit_goal_detector_, unit_goals_, resolver_)
+    , episode_runner_(frontier_budget_, solution_detector_, frontier_budget_, cached_goal_chooser_,
+                      get_unit_resolution_, path_advancer_, turn_taker_, path_cursor_, reason_recorder_, mhu_,
+                      clash_recording_router_, conflict_goal_recorder_, unit_goal_detector_, unit_goals_, resolver_)
     , reward_(turn_records_, decision_counter_)
     , retractor_(dbuct_.delta, dbuct_.terminator, dbuct_.frame_stack, dbuct_.value_stack_controller,
                  solver_frame_depth_tracker_, statistics_hub_)
