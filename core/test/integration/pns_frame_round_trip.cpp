@@ -17,6 +17,7 @@
 #include "infrastructure/dbuct_frame_bump_allocator.hpp"
 #include "infrastructure/dbuct_goal_candidate_rules.hpp"
 #include "infrastructure/dbuct_goal_exprs.hpp"
+#include "infrastructure/dbuct_mhu_elimination_generator.hpp"
 #include "infrastructure/dbuct_unit_goals.hpp"
 #include "infrastructure/expr_pool.hpp"
 #include "infrastructure/globalizer.hpp"
@@ -30,7 +31,6 @@
 #include "infrastructure/pns_goal_statistics_frame_hub.hpp"
 #include "infrastructure/pns_head_elimination_counts.hpp"
 #include "infrastructure/pns_lineage_pool.hpp"
-#include "infrastructure/pns_mhu_elimination_generator.hpp"
 #include "infrastructure/pns_path_cursor.hpp"
 #include "infrastructure/pns_representative_collector.hpp"
 #include "infrastructure/pns_resolution_nodes.hpp"
@@ -52,7 +52,7 @@ using binding_log_t = pns_binding_log<globalizer>;
 using shared_binder_t = pns_shared_binder<binding_log_t, shared_bind_map_t>;
 using local_bind_map_t = dbuct_bind_map<globalizer>;
 using local_pool_t = pool_allocator<local_bind_map_t>;
-using mhu_t = pns_mhu_elimination_generator<
+using mhu_t = dbuct_mhu_elimination_generator<
     local_bind_map_t, shared_bind_map_t, shared_bind_map_t, local_pool_t, local_pool_t, local_pool_t,
     dbuct_bind_map_factory<globalizer>, unifier<globalizer, local_bind_map_t>,
     unifier_factory<globalizer, local_bind_map_t>, pns_lineage_pool, expr_pool, globalizer, dbuct_goal_candidate_rules>;

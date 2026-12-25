@@ -17,6 +17,7 @@
 #include "infrastructure/dbuct_bind_map_factory.hpp"
 #include "infrastructure/dbuct_candidate_frame_offsets.hpp"
 #include "infrastructure/dbuct_goal_candidate_rules.hpp"
+#include "infrastructure/dbuct_mhu_elimination_generator.hpp"
 #include "infrastructure/expr_pool.hpp"
 #include "infrastructure/globalizer.hpp"
 #include "infrastructure/pns_conflict_goal_recorder.hpp"
@@ -25,7 +26,6 @@
 #include "infrastructure/pns_goal_nogood_eliminations.hpp"
 #include "infrastructure/pns_lineage_pinning_path_interner.hpp"
 #include "infrastructure/pns_lineage_pool.hpp"
-#include "infrastructure/pns_mhu_elimination_generator.hpp"
 #include "infrastructure/pns_nogood_child_finder.hpp"
 #include "infrastructure/pns_nogood_filter.hpp"
 #include "infrastructure/pns_nogood_store.hpp"
@@ -59,7 +59,7 @@ struct MockChooseOption {
 using shared_bind_map_t = dbuct_bind_map<globalizer>;
 using local_bind_map_t = dbuct_bind_map<globalizer>;
 using local_pool_t = pool_allocator<local_bind_map_t>;
-using mhu_t = pns_mhu_elimination_generator<
+using mhu_t = dbuct_mhu_elimination_generator<
     local_bind_map_t, shared_bind_map_t, shared_bind_map_t, local_pool_t, local_pool_t, local_pool_t,
     dbuct_bind_map_factory<globalizer>, unifier<globalizer, local_bind_map_t>,
     unifier_factory<globalizer, local_bind_map_t>, pns_lineage_pool, expr_pool, globalizer, dbuct_goal_candidate_rules>;

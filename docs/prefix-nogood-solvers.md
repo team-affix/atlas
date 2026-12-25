@@ -206,11 +206,10 @@ decision on it, so the next model found is a different one. `REFUTED` then means
 ## Allocation
 
 Gallium's per-turn state is undone frame by frame, so anything that allocates on each frame costs time on every turn.
-Its own stores keep one flat undo log each, marked at every push, rather than a container per frame. Gallium also
-runs its own copy of multi-head unification, `pns_mhu_elimination_generator`: it does what
-`dbuct_mhu_elimination_generator` does (`pns_mhu_elimination_generator_equivalence` checks this) with flat undo logs
-and small lists in place of the per-frame lists and nested hash sets, and the other solvers keep the original.
-Conflict sets are sorted vectors, and the conflict-set finder reuses its work lists between searches.
+Its own stores keep one flat undo log each, marked at every push, rather than a container per frame. The shared
+multi-head unification (`dbuct_mhu_elimination_generator`) does the same: one flat undo log, and small lists in place
+of per-frame lists and nested hash sets. Conflict sets are sorted vectors, and the conflict-set finder reuses its work
+lists between searches.
 
-The allocator matters more. On the Pythagorean example over 50,000 episodes, running under jemalloc or
-mimalloc instead of glibc's allocator made each unit of work about a third cheaper. Atlas links neither.
+The allocator matters more. On the Pythagorean example over 50,000 episodes, running under jemalloc or mimalloc
+instead of glibc's allocator made each unit of work about a third cheaper. Atlas links neither.
