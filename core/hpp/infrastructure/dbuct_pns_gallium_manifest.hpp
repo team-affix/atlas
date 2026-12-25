@@ -56,9 +56,11 @@
 #include "infrastructure/dbuct_unit_goals.hpp"
 
 #include "infrastructure/pns_active_goals.hpp"
+#include "infrastructure/pns_active_unit_goal_popper.hpp"
 #include "infrastructure/pns_base_read_recorder.hpp"
 #include "infrastructure/pns_binding_horizon.hpp"
 #include "infrastructure/pns_binding_log.hpp"
+#include "infrastructure/pns_cached_goal_chooser.hpp"
 #include "infrastructure/pns_binding_owners.hpp"
 #include "infrastructure/pns_candidate_counting_activator.hpp"
 #include "infrastructure/pns_clash_explainer.hpp"
@@ -72,6 +74,7 @@
 #include "infrastructure/pns_failed_alternatives_finder.hpp"
 #include "infrastructure/pns_frame_hub.hpp"
 #include "infrastructure/pns_frontier_budget.hpp"
+#include "infrastructure/pns_goal_choice_cache.hpp"
 #include "infrastructure/pns_goal_clashes.hpp"
 #include "infrastructure/pns_goal_nogood_eliminations.hpp"
 #include "infrastructure/pns_goal_statistics_frame_hub.hpp"
@@ -105,6 +108,7 @@
 #include "infrastructure/pns_survivor_counting_linker.hpp"
 #include "infrastructure/pns_turn_records.hpp"
 #include "infrastructure/pns_turn_taker.hpp"
+#include "infrastructure/pns_unit_first_goal_chooser.hpp"
 
 #include "infrastructure/dbuct_pns_gallium_reward.hpp"
 #include "infrastructure/dbuct_pns_retractor.hpp"
@@ -255,15 +259,18 @@ struct dbuct_pns_gallium_manifest {
     using path_advancer_t   = pns_path_advancer<pns_path_cursor, pns_path_pool, pinning_interner_t,
                                                 pns_frontier_budget, pns_path_cursor>;
     using rule_chooser_t    = dbuct_pns_rule_chooser<typename dbuct_t::chooser_t>;
-    using turn_taker_t      = pns_turn_taker<goal_chooser_t, nogood_filter_t, conflict_goal_recorder_t,
-                                             statistics_hub_t,
+    using unit_goal_popper_t = pns_active_unit_goal_popper<unit_goals_t, pns_active_goals>;
+    using unit_first_goal_chooser_t = pns_unit_first_goal_chooser<unit_goal_popper_t, goal_chooser_t>;
+    using cached_goal_chooser_t = pns_cached_goal_chooser<pns_path_cursor, pns_goal_choice_cache,
+                                                          unit_first_goal_chooser_t, pns_goal_choice_cache>;
+    using turn_taker_t      = pns_turn_taker<nogood_filter_t, conflict_goal_recorder_t, statistics_hub_t,
                                              goal_candidate_rules_t, pns_lineage_pool, rule_chooser_t, path_advancer_t,
                                              pns_decision_counter, solver_frame_depth_tracker, pns_decision_counter,
                                              pns_turn_records>;
     using reason_recorder_t = pns_resolution_reason_recorder<unification_finder_t, pns_resolution_unifications,
                                                              pns_resolution_nodes>;
     using episode_runner_t  = pns_episode_runner<pns_frontier_budget, solution_detector_t, pns_frontier_budget,
-                                                 unit_goals_t, get_unit_resolution_t, path_advancer_t, turn_taker_t,
+                                                 cached_goal_chooser_t, get_unit_resolution_t, path_advancer_t, turn_taker_t,
                                                  pns_path_cursor, reason_recorder_t, mhu_t,
                                                  clash_recording_router_t, conflict_goal_recorder_t,
                                                  unit_goal_detector_t, unit_goals_t, resolver_t>;
@@ -309,6 +316,7 @@ struct dbuct_pns_gallium_manifest {
     solver_frame_depth_tracker     solver_frame_depth_tracker_;
     pns_path_pool                  path_pool_;
     pns_nogood_store               nogood_store_;
+    pns_goal_choice_cache          goal_choice_cache_;
     pns_frontier_budget            frontier_budget_;
     pns_path_cursor                path_cursor_;
     pns_decision_counter           decision_counter_;
@@ -374,6 +382,9 @@ struct dbuct_pns_gallium_manifest {
     path_advancer_t                path_advancer_;
     rule_chooser_t                 rule_chooser_;
     goal_chooser_t                 goal_chooser_;
+    unit_goal_popper_t             unit_goal_popper_;
+    unit_first_goal_chooser_t      unit_first_goal_chooser_;
+    cached_goal_chooser_t          cached_goal_chooser_;
     turn_taker_t                   turn_taker_;
     reason_recorder_t              reason_recorder_;
     episode_runner_t               episode_runner_;

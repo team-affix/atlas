@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <functional>
 #include <iostream>
+#include <map>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -1325,6 +1326,87 @@ TEST_P(RuntimeParamTest, EnumeratesK3TailFourNodeColorings) {
         [&]() -> solution {
             return {saved_expr_pool_.import(session.normalize({saved_expr_pool_.make_var(idx_a), 0})), saved_expr_pool_.import(session.normalize({saved_expr_pool_.make_var(idx_b), 0})), saved_expr_pool_.import(session.normalize({saved_expr_pool_.make_var(idx_c), 0})), saved_expr_pool_.import(session.normalize({saved_expr_pool_.make_var(idx_d), 0}))};
         });
+}
+
+// Sonobe30: 3-colouring the 30-vertex Origami Sonobe graph of cli/examples/3coloring/sonobe30.goal, which has exactly
+// 60 colourings. Vertex Ck is variable k - 1, and a colouring is written as one letter per vertex. Every solved tick
+// is counted, so a solver that reports a colouring twice fails, as does one that misses a colouring or reports
+// anything else.
+TEST_P(RuntimeParamTest, EnumeratesEachSonobe30ColouringExactlyOnce) {
+    static constexpr uint32_t kVertexCount = 30;
+    static constexpr size_t kColourBudget = 256;
+    static constexpr uint32_t kEdges[][2] = {
+        {1, 2}, {1, 5}, {1, 6}, {1, 10}, {2, 3}, {2, 6}, {2, 7}, {3, 4}, {3, 7}, {3, 8}, {4, 5}, {4, 8}, {4, 9},
+        {5, 9}, {5, 10}, {6, 11}, {6, 12}, {7, 13}, {7, 14}, {8, 15}, {8, 16}, {9, 17}, {9, 18}, {10, 19}, {10, 20},
+        {11, 12}, {11, 20}, {11, 21}, {12, 13}, {12, 22}, {13, 14}, {13, 22}, {14, 15}, {14, 23}, {15, 16},
+        {15, 23}, {16, 17}, {16, 24}, {17, 18}, {17, 24}, {18, 19}, {18, 25}, {19, 20}, {19, 25}, {20, 21},
+        {21, 26}, {21, 30}, {22, 26}, {22, 27}, {23, 27}, {23, 28}, {24, 28}, {24, 29}, {25, 29}, {25, 30},
+        {26, 27}, {26, 30}, {27, 28}, {28, 29}, {29, 30},
+    };
+    const std::set<std::string> expected = {
+        "bgbgrrrrbggbgbgbgrbrbrrrggbgbr", "bgbgrrrrbggbgbgbrgrbrrrgbbgbrg", "bgbrgrrgbrbgbgbrgrbgrrrbggbgrb",
+        "bgbrgrrgbrbgbgrbrgbgrrbgrbgrbg", "bgrbgrbgrrgbgrbrgbgbrrgbrgbrgb", "bgrbgrbgrrgbrgrbgbgbrgbrrbrgbg",
+        "bgrbrrbgggbgrgbrbrbrgbrggrgbrb", "bgrbrrbggggbgrbrbrbrbrggggbrbr", "bgrgrrbbbgbgrgrgrgbrgbbbrrgrgb",
+        "bgrgrrbbbggbrgrgrgrbrgbbbbrgrg", "brbgrggrbgbrbrbgrgbrgggbrrbrgb", "brbgrggrbgbrbrgbgrbrggbrgbrgbr",
+        "brbrggggbrrbrbrbgrgbgggrbbrbgr", "brbrggggbrrbrbrbrgbgbgggrrbrbg", "brgbggbrrrbrgrbgbgbgrbgrrgrbgb",
+        "brgbggbrrrrbrgbgbgbgbgrrrrbgbg", "brgbrgbrggrbgrgbrbrbgrbggbgrbr", "brgbrgbrggrbrgbgrbrbggrbgrbgrb",
+        "brgrggbbbrbrgrgrgrbgrbbbggrgrb", "brgrggbbbrrbgrgrgrgbgrbbbbgrgr", "gbgbrrrrgbbgbgbgbrgrgrrrbbgbgr",
+        "gbgbrrrrgbbgbgbgrbrgrrrbggbgrb", "gbgrbrrbgrgbgbgrbrgbrrrgbbgbrg", "gbgrbrrbgrgbgbrgrbgbrrgbrgbrgb",
+        "gbrbrrgggbbgrbrbrbrgrbggggrbrb", "gbrbrrgggbgbrbrbrbgrbgggrrbrbg", "gbrgbrgbrrbgbrgrbgbgrrbgrbgrbg",
+        "gbrgbrgbrrbgrbrgbgbgrbgrrgrbgb", "gbrgrrgbbbbgbrgrgrgrgrbbbbgrgr", "gbrgrrgbbbgbrbgrgrgrbgrbbrbgrg",
+        "grbgbbgrrrgrbrgbgbgbrgbrrbrgbg", "grbgbbgrrrrgrbgbgbgbgbrrrrgbgb", "grbgrbgrbbrgbrbgrgrgbrgbbgbrgr",
+        "grbgrbgrbbrgrbgbrgrgbbrgbrgbrg", "grbrbbgggrgrbrbrbrgbrgggbbrbrg", "grbrbbgggrrgbrbrbrbgbrggggbrbr",
+        "grgbrbbrgbgrgrbgbrgrbbgrbgrbgr", "grgbrbbrgbgrgrgbrbgrbbbgrrgrbg", "grgrbbbbgrrgrgrgbrbgbbbrggrgbr",
+        "grgrbbbbgrrgrgrgrbgbgbbbrrgrgb", "rbgbggrrrbbrgbgbgbgrgbrrrrgbgb", "rbgbggrrrbrbgbgbgbrgbrrrggbgbr",
+        "rbgrbgrbggbrbgrgbrbrggbrgbrgbr", "rbgrbgrbggbrgbgrbrbrgbrggrgbrb", "rbgrggrbbbbrbgrgrgrgrgbbbbrgrg",
+        "rbgrggrbbbrbgbrgrgrgbrgbbgbrgr", "rbrbggggrbbrbrbrbgrgrgggbbrbrg", "rbrbggggrbbrbrbrgbgrgggbrrbrgb",
+        "rbrgbggbrgrbrbgrgbrbggrbgrbgrb", "rbrgbggbrgrbrbrgbgrbgggrbbrbgr", "rgbgbbrrrggrbgbgbgbrbgrrrrbgbg",
+        "rgbgbbrrrgrgbgbgbgrbgrrrbbgbgr", "rgbrbbrggggrgbrbrbrbrbggggrbrb", "rgbrbbrgggrgbgrbrbrbgrbggbgrbr",
+        "rgbrgbrgbbgrbgbrgrgrbgrbbrbgrg", "rgbrgbrgbbgrgbrbgrgrbbgrbgrbgr", "rgrbgbbgrbrgrgbrbgrgbbrgbrgbrg",
+        "rgrbgbbgrbrgrgrbgbrgbbbrggrgbr", "rgrgbbbbrggrgrgrbgbrbbbgrrgrbg", "rgrgbbbbrggrgrgrgbrbrbbbggrgrb",
+    };
+
+    const std::string letters = "rgb";
+    std::map<const expr*, char> letter_of;
+    for (const char first : letters) {
+        const expr* first_colour = saved_expr_pool_.make_functor(holder_.functors.id(std::string(1, first)), {});
+        letter_of[first_colour] = first;
+        for (const char second : letters) {
+            if (first == second)
+                continue;
+            const expr* second_colour = saved_expr_pool_.make_functor(holder_.functors.id(std::string(1, second)), {});
+            database.push(rule{saved_expr_pool_.make_functor(holder_.functors.id("neq"), {first_colour, second_colour}),
+                               {}, 0});
+        }
+    }
+    const expr* rule_x = saved_expr_pool_.make_var(0);
+    const expr* rule_y = saved_expr_pool_.make_var(1);
+    database.push(rule{saved_expr_pool_.make_functor(holder_.functors.id("edge"), {rule_x, rule_y}),
+                       {saved_expr_pool_.make_functor(holder_.functors.id("neq"), {rule_x, rule_y})}, 2});
+    for (const auto& edge : kEdges) {
+        initial_goals.push(saved_expr_pool_.make_functor(holder_.functors.id("edge"), {
+            saved_expr_pool_.make_var(edge[0] - 1),
+            saved_expr_pool_.make_var(edge[1] - 1),
+        }));
+    }
+
+    runtime_ref& session = make_session(kVertexCount, kColourBudget);
+    std::set<std::string> reported;
+    size_t solved_ticks = 0;
+    while (session.next()) {
+        if (!session.solved())
+            continue;
+        std::string colouring;
+        for (uint32_t vertex = 0; vertex < kVertexCount; ++vertex) {
+            const expr* value = saved_expr_pool_.import(session.normalize({saved_expr_pool_.make_var(vertex), 0}));
+            const auto letter = letter_of.find(value);
+            colouring.push_back(letter == letter_of.end() ? '?' : letter->second);
+        }
+        ++solved_ticks;
+        EXPECT_TRUE(reported.insert(colouring).second) << "colouring reported twice: " << colouring;
+    }
+    EXPECT_EQ(solved_ticks, expected.size());
+    EXPECT_EQ(reported, expected);
 }
 
 TEST_P(RuntimeParamTest, EnumeratesFourVarSatThreeClauses) {

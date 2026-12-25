@@ -1,6 +1,8 @@
 #include <CLI/CLI.hpp>
+#include <iostream>
 #include <limits>
 #include <optional>
+#include <stdexcept>
 #include <vector>
 #include "value_objects/pud_module_id.hpp"
 #include "infrastructure/basic_command_handler.hpp"
@@ -1209,5 +1211,13 @@ int main(int argc, char** argv) {
     });
 
 
-    CLI11_PARSE(app, argc, argv);
+    try {
+        app.parse(argc, argv);
+    } catch (const CLI::ParseError& e) {
+        return app.exit(e);
+    } catch (const std::runtime_error& e) {
+        std::cerr << "error: " << e.what() << '\n';
+        return 1;
+    }
+    return 0;
 }

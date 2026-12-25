@@ -262,3 +262,27 @@ TEST_F(DbuctPnsGalliumManifestIntegrationTest, ALongUnitChainAdvancesAcrossEpiso
     EXPECT_EQ(got.solutions.size(), 1u);
     EXPECT_TRUE(got.refuted);
 }
+
+TEST_F(DbuctPnsGalliumManifestIntegrationTest, AColouringWithManyUnitGoalsReportsEachModelOnce) {
+    const char* colours[] = {"r", "g", "b"};
+    for (const char* first : colours) {
+        for (const char* second : colours) {
+            if (first == second)
+                continue;
+            database.push(rule{fun("neq", {atom(first), atom(second)}), {}, 0});
+        }
+    }
+    database.push(rule{fun("edge", {pool.make_var(0), pool.make_var(1)}), {fun("neq", {pool.make_var(0),
+                                                                                         pool.make_var(1)})}, 0});
+    // A triangular prism: two triangles, 0-1-2 and 3-4-5, joined by 0-3, 1-4 and 2-5.
+    const uint32_t ends[][2] = {{0, 1}, {1, 2}, {2, 0}, {3, 4}, {4, 5}, {5, 3}, {0, 3}, {1, 4}, {2, 5}};
+    for (const auto& end : ends)
+        initial_goals.push(fun("edge", {pool.make_var(end[0]), pool.make_var(end[1])}));
+    ridge_runtime ridge = make_ridge(6);
+    const solve_record expected = run(ridge, 6, k_tick_cap);
+    dbuct_pns_gallium_runtime gallium = make_gallium(6, k_budget, k_seed);
+    const solve_record got = run(gallium, 6, k_tick_cap);
+    EXPECT_EQ(got.solutions.size(), as_set(got.solutions).size());
+    EXPECT_EQ(as_set(got.solutions), as_set(expected.solutions));
+    EXPECT_TRUE(got.refuted);
+}
