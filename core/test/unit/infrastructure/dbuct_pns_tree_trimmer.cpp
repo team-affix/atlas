@@ -71,7 +71,7 @@ TEST_F(DbuctPnsTreeTrimmerTest, ANogoodWhoseTurnReachedNoTreeNodeErasesNothing) 
                            StrictMock<MockEraseValue>, StrictMock<MockEraseChildren>>
         strict_trimmer{find_tree_node, list_children, strict_visits, strict_value, strict_children};
     EXPECT_CALL(find_tree_node, find_tree_node(&nogood)).WillOnce(Return(nullptr));
-    EXPECT_EQ(strict_trimmer.trim_tree_below(&nogood), 0u);
+    strict_trimmer.trim_tree_below(&nogood);
 }
 
 TEST_F(DbuctPnsTreeTrimmerTest, EveryTreeNodeBelowTheNogoodsNodeLosesItsVisitsValueAndChildren) {
@@ -81,7 +81,7 @@ TEST_F(DbuctPnsTreeTrimmerTest, EveryTreeNodeBelowTheNogoodsNodeLosesItsVisitsVa
         EXPECT_CALL(erase_value, erase_value(node));
         EXPECT_CALL(erase_children, erase_children(node));
     }
-    EXPECT_EQ(trimmer.trim_tree_below(&nogood), 3u);
+    trimmer.trim_tree_below(&nogood);
 }
 
 TEST_F(DbuctPnsTreeTrimmerTest, TheNogoodsTreeNodeKeepsItsVisitsAndValueAndLosesItsChildren) {

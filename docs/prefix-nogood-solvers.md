@@ -252,7 +252,17 @@ frames stand above every nogood just learned, so the search holds nothing that i
 - DBUCT tree nodes strictly below the nogood's tree node, with their visits and values
   (`dbuct_pns_tree_trimmer`). The nogood's tree node keeps its own visits and value.
 
-`dbuct_pns_nogood_trimmer` calls both and counts what each erased.
+`dbuct_pns_nogood_trimmer` calls both.
+
+**Counting is kept apart from trimming.** The trimmers count nothing. Uranium puts a counter in three slots, and each
+counter forwards the call and then adds one to `dbuct_pns_trim_tally`:
+
+- `dbuct_pns_path_erase_counter`, in the path trimmer's erase-path slot, which is called once per erased path node.
+- `dbuct_pns_tree_node_erase_counter`, in the tree trimmer's erase-visits slot, which is called once per erased tree
+  node.
+- `dbuct_pns_nogood_trim_counter`, in the trimming retractor's trim-below slot, which is called once per nogood.
+
+A solver that trims without counting leaves the three counters out.
 
 **Cost.** Neither trimmer walks down from the root. The path pool links each path node to its children, and the DBUCT
 tree walker already holds each tree node's children, so a trim visits only what it erases. Each node is created once

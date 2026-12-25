@@ -1,15 +1,13 @@
 #ifndef DBUCT_PNS_PATH_TRIMMER_HPP
 #define DBUCT_PNS_PATH_TRIMMER_HPP
 
-#include <cstddef>
 #include <vector>
 #include "value_objects/pns_path.hpp"
 #include "debug_assert.hpp"
 
 // Erases every path node strictly below a nogood, with everything kept for each: its goal choice, its nogood, its
-// turn's DBUCT tree node and the node itself. Then detaches the nogood's children. The nogood itself is kept. Returns
-// how many path nodes it erased. Each node is reached through its parent's child links, so the work is one step per
-// erased node.
+// turn's DBUCT tree node and the node itself. Then detaches the nogood's children. The nogood itself is kept. Each
+// node is reached through its parent's child links, so the work is one step per erased node.
 template<typename IFindFirstChild, typename IFindNextSibling, typename IEraseGoalChoice, typename IEraseNogood,
          typename IEraseTreeNode, typename IErasePath, typename IDetachChildren>
 struct dbuct_pns_path_trimmer {
@@ -20,7 +18,7 @@ struct dbuct_pns_path_trimmer {
                            IEraseTreeNode& erase_tree_node,
                            IErasePath& erase_path,
                            IDetachChildren& detach_children);
-    size_t trim_paths_below(const pns_path* nogood);
+    void trim_paths_below(const pns_path* nogood);
 
 private:
     const IFindFirstChild& find_first_child_;
@@ -58,10 +56,9 @@ DBUCT_PNS_PATH_TRIMMER::dbuct_pns_path_trimmer(const IFindFirstChild& find_first
     , pending_() {}
 
 DBUCT_PNS_PATH_TRIMMER_TEMPLATE
-size_t DBUCT_PNS_PATH_TRIMMER::trim_paths_below(const pns_path* nogood) {
+void DBUCT_PNS_PATH_TRIMMER::trim_paths_below(const pns_path* nogood) {
     DEBUG_ASSERT(nogood != nullptr);
     DEBUG_ASSERT(pending_.empty());
-    size_t erased = 0;
     pending_.push_back(nogood);
     while (!pending_.empty()) {
         const pns_path* path = pending_.back();
@@ -75,10 +72,8 @@ size_t DBUCT_PNS_PATH_TRIMMER::trim_paths_below(const pns_path* nogood) {
         erase_nogood_.erase_nogood(path);
         erase_tree_node_.erase_tree_node(path);
         erase_path_.erase_path(path);
-        ++erased;
     }
     detach_children_.detach_children(nogood);
-    return erased;
 }
 
 #undef DBUCT_PNS_PATH_TRIMMER

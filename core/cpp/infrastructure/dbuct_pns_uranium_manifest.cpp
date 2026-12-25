@@ -150,10 +150,14 @@ dbuct_pns_uranium_manifest::dbuct_pns_uranium_manifest(
     , reward_(turn_records_, decision_counter_)
     , retractor_(dbuct_.delta, dbuct_.terminator, dbuct_.frame_stack, dbuct_.value_stack_controller,
                  solver_frame_depth_tracker_, statistics_hub_)
-    , path_trimmer_(path_pool_, path_pool_, goal_choice_cache_, nogood_store_, turn_tree_nodes_, path_pool_, path_pool_)
-    , tree_trimmer_(turn_tree_nodes_, dbuct_.walker, dbuct_visits_table_, dbuct_value_table_, dbuct_.walker)
-    , nogood_trimmer_(path_trimmer_, tree_trimmer_, trim_tally_)
-    , trimming_retractor_(retractor_, untrimmed_nogoods_, nogood_trimmer_)
+    , path_erase_counter_(path_pool_, trim_tally_)
+    , tree_node_erase_counter_(dbuct_visits_table_, trim_tally_)
+    , path_trimmer_(path_pool_, path_pool_, goal_choice_cache_, nogood_store_, turn_tree_nodes_, path_erase_counter_,
+                    path_pool_)
+    , tree_trimmer_(turn_tree_nodes_, dbuct_.walker, tree_node_erase_counter_, dbuct_value_table_, dbuct_.walker)
+    , nogood_trimmer_(path_trimmer_, tree_trimmer_)
+    , nogood_trim_counter_(nogood_trimmer_, trim_tally_)
+    , trimming_retractor_(retractor_, untrimmed_nogoods_, nogood_trim_counter_)
     , solver_(initial_goals_activator_, episode_runner_, path_decisions_collector_, conflict_goal_recorder_,
               conflict_set_finder_, nogood_learner_, turn_records_, reward_, reward_, reward_, trimming_retractor_)
     , normalizer_(globalizer_, expr_pool_, expr_pool_, shared_bind_map_)

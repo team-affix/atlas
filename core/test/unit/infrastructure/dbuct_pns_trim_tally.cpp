@@ -9,12 +9,16 @@ struct DbuctPnsTrimTallyTest : public ::testing::Test {
 
 }
 
-TEST_F(DbuctPnsTrimTallyTest, NothingRecordedTotalsZero) {
+TEST_F(DbuctPnsTrimTallyTest, NothingCountedTotalsZero) {
     EXPECT_EQ(tally.trim_totals(), (dbuct_pns_trim_totals{.nogoods = 0, .path_nodes = 0, .tree_nodes = 0}));
 }
 
-TEST_F(DbuctPnsTrimTallyTest, EachTrimCountsOneNogoodAndAddsItsErasedNodes) {
-    tally.record_trim(4, 2);
-    tally.record_trim(0, 3);
-    EXPECT_EQ(tally.trim_totals(), (dbuct_pns_trim_totals{.nogoods = 2, .path_nodes = 4, .tree_nodes = 5}));
+TEST_F(DbuctPnsTrimTallyTest, EachCountAddsOneToItsOwnTotal) {
+    tally.count_nogood();
+    tally.count_path_node();
+    tally.count_path_node();
+    tally.count_tree_node();
+    tally.count_tree_node();
+    tally.count_tree_node();
+    EXPECT_EQ(tally.trim_totals(), (dbuct_pns_trim_totals{.nogoods = 1, .path_nodes = 2, .tree_nodes = 3}));
 }

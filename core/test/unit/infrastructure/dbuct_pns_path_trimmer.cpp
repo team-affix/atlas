@@ -83,7 +83,7 @@ struct DbuctPnsPathTrimmerTest : public ::testing::Test {
 TEST_F(DbuctPnsPathTrimmerTest, ANogoodWithNoChildrenErasesNothingAndIsDetached) {
     EXPECT_CALL(erase_path, erase_path(_)).Times(0);
     EXPECT_CALL(detach_children, detach_children(&nogood));
-    EXPECT_EQ(trimmer.trim_paths_below(&nogood), 0u);
+    trimmer.trim_paths_below(&nogood);
 }
 
 TEST_F(DbuctPnsPathTrimmerTest, EveryNodeStrictlyBelowTheNogoodIsErasedOnce) {
@@ -92,7 +92,7 @@ TEST_F(DbuctPnsPathTrimmerTest, EveryNodeStrictlyBelowTheNogoodIsErasedOnce) {
     EXPECT_CALL(erase_path, erase_path(&second));
     EXPECT_CALL(erase_path, erase_path(&grandchild));
     EXPECT_CALL(erase_path, erase_path(&nogood)).Times(0);
-    EXPECT_EQ(trimmer.trim_paths_below(&nogood), 3u);
+    trimmer.trim_paths_below(&nogood);
 }
 
 TEST_F(DbuctPnsPathTrimmerTest, TheNogoodKeepsWhatIsKeptForItAndLosesItsChildren) {

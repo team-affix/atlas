@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
+#include "infrastructure/dbuct_pns_nogood_trim_counter.hpp"
 #include "infrastructure/dbuct_pns_nogood_trimmer.hpp"
+#include "infrastructure/dbuct_pns_path_erase_counter.hpp"
 #include "infrastructure/dbuct_pns_path_trimmer.hpp"
 #include "infrastructure/dbuct_pns_tree_trimmer.hpp"
+#include "infrastructure/dbuct_pns_tree_node_erase_counter.hpp"
 #include "infrastructure/dbuct_pns_trim_tally.hpp"
 #include "infrastructure/dbuct_pns_turn_tree_nodes.hpp"
 #include "infrastructure/erasable_value_table.hpp"
@@ -13,13 +16,15 @@
 
 namespace {
 
+using path_counter_t = dbuct_pns_path_erase_counter<pns_linked_path_pool, dbuct_pns_trim_tally>;
+using tree_counter_t = dbuct_pns_tree_node_erase_counter<erasable_visits_table, dbuct_pns_trim_tally>;
 using path_trimmer_t = dbuct_pns_path_trimmer<pns_linked_path_pool, pns_linked_path_pool,
                                               pns_erasable_goal_choice_cache, pns_erasable_nogood_store,
-                                              dbuct_pns_turn_tree_nodes, pns_linked_path_pool,
-                                              pns_linked_path_pool>;
-using tree_trimmer_t = dbuct_pns_tree_trimmer<dbuct_pns_turn_tree_nodes, trimmable_tree_walker, erasable_visits_table,
+                                              dbuct_pns_turn_tree_nodes, path_counter_t, pns_linked_path_pool>;
+using tree_trimmer_t = dbuct_pns_tree_trimmer<dbuct_pns_turn_tree_nodes, trimmable_tree_walker, tree_counter_t,
                                               erasable_value_table, trimmable_tree_walker>;
-using nogood_trimmer_t = dbuct_pns_nogood_trimmer<path_trimmer_t, tree_trimmer_t, dbuct_pns_trim_tally>;
+using nogood_trimmer_t = dbuct_pns_nogood_trimmer<path_trimmer_t, tree_trimmer_t>;
+using trim_counter_t = dbuct_pns_nogood_trim_counter<nogood_trimmer_t, dbuct_pns_trim_tally>;
 
 // Paths: root -> decision -> {nogood -> {below -> deep}, sibling}. Each turn path node reached a DBUCT tree node along
 // the same choices, and each holds a goal choice, visits and a value; deep and sibling also hold nogoods.
@@ -61,9 +66,12 @@ struct DbuctPnsNogoodTrimmingIntegrationTest : public ::testing::Test {
     erasable_visits_table visits{};
     erasable_value_table values{};
     dbuct_pns_trim_tally tally{};
-    path_trimmer_t path_trimmer{pool, pool, choices, nogoods, tree_nodes, pool, pool};
-    tree_trimmer_t tree_trimmer{tree_nodes, walker, visits, values, walker};
-    nogood_trimmer_t nogood_trimmer{path_trimmer, tree_trimmer, tally};
+    path_counter_t path_counter{pool, tally};
+    tree_counter_t tree_counter{visits, tally};
+    path_trimmer_t path_trimmer{pool, pool, choices, nogoods, tree_nodes, path_counter, pool};
+    tree_trimmer_t tree_trimmer{tree_nodes, walker, tree_counter, values, walker};
+    nogood_trimmer_t nogood_trimmer{path_trimmer, tree_trimmer};
+    trim_counter_t trimmer{nogood_trimmer, tally};
     const pns_path* decision;
     const pns_path* nogood;
     const pns_path* sibling;
@@ -79,7 +87,7 @@ struct DbuctPnsNogoodTrimmingIntegrationTest : public ::testing::Test {
 }
 
 TEST_F(DbuctPnsNogoodTrimmingIntegrationTest, EverythingBelowTheNogoodIsGoneFromEveryStore) {
-    nogood_trimmer.trim_below(nogood);
+    trimmer.trim_below(nogood);
     EXPECT_EQ(pool.find_path(nogood, &resolutions[3]), nullptr);
     EXPECT_EQ(pool.find_first_child(nogood), nullptr);
     EXPECT_EQ(nogoods.find_nogood(deep), nullptr);
@@ -91,7 +99,7 @@ TEST_F(DbuctPnsNogoodTrimmingIntegrationTest, EverythingBelowTheNogoodIsGoneFrom
 }
 
 TEST_F(DbuctPnsNogoodTrimmingIntegrationTest, TheNogoodItselfAndEverythingBesideItAreKept) {
-    nogood_trimmer.trim_below(nogood);
+    trimmer.trim_below(nogood);
     EXPECT_EQ(pool.find_path(decision, &resolutions[1]), nogood);
     EXPECT_EQ(pool.find_path(decision, &resolutions[2]), sibling);
     ASSERT_NE(nogoods.find_nogood(nogood), nullptr);
@@ -105,14 +113,14 @@ TEST_F(DbuctPnsNogoodTrimmingIntegrationTest, TheNogoodItselfAndEverythingBeside
     EXPECT_EQ(walker.list_children(decision_node).size(), 2u);
 }
 
-TEST_F(DbuctPnsNogoodTrimmingIntegrationTest, TheTallyCountsTheErasedPathAndTreeNodes) {
-    nogood_trimmer.trim_below(nogood);
+TEST_F(DbuctPnsNogoodTrimmingIntegrationTest, CountersInTheTrimmersSlotsTallyTheNogoodAndTheErasedNodes) {
+    trimmer.trim_below(nogood);
     EXPECT_EQ(tally.trim_totals(), (dbuct_pns_trim_totals{.nogoods = 1, .path_nodes = 2, .tree_nodes = 2}));
 }
 
 TEST_F(DbuctPnsNogoodTrimmingIntegrationTest, TrimmingBelowAnAncestorLaterErasesTheEarlierNogood) {
-    nogood_trimmer.trim_below(nogood);
-    nogood_trimmer.trim_below(decision);
+    trimmer.trim_below(nogood);
+    trimmer.trim_below(decision);
     EXPECT_EQ(nogoods.find_nogood(nogood), nullptr);
     EXPECT_EQ(nogoods.find_nogood(sibling), nullptr);
     EXPECT_EQ(pool.find_path(decision, &resolutions[1]), nullptr);

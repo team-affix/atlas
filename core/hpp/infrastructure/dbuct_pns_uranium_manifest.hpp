@@ -114,10 +114,13 @@
 #include "infrastructure/pns_untrimmed_nogoods.hpp"
 
 #include "infrastructure/dbuct_pns_gallium_reward.hpp"
+#include "infrastructure/dbuct_pns_nogood_trim_counter.hpp"
 #include "infrastructure/dbuct_pns_nogood_trimmer.hpp"
+#include "infrastructure/dbuct_pns_path_erase_counter.hpp"
 #include "infrastructure/dbuct_pns_path_trimmer.hpp"
 #include "infrastructure/dbuct_pns_retractor.hpp"
 #include "infrastructure/dbuct_pns_rule_chooser.hpp"
+#include "infrastructure/dbuct_pns_tree_node_erase_counter.hpp"
 #include "infrastructure/dbuct_pns_tree_trimmer.hpp"
 #include "infrastructure/dbuct_pns_trim_tally.hpp"
 #include "infrastructure/dbuct_pns_turn_tree_node_recorder.hpp"
@@ -126,7 +129,8 @@
 // Composition root of Uranium: Gallium's search (the same goal choice, nogoods, backjumping and reward) with memory
 // trimmed as it goes. Nothing below a nogood can be reached again, so each time the search retracts, everything kept
 // below the nogoods it just learned is erased: path nodes with their goal choices, nogoods and turn tree nodes
-// (dbuct_pns_path_trimmer), and DBUCT tree nodes with their visits and values (dbuct_pns_tree_trimmer).
+// (dbuct_pns_path_trimmer), and DBUCT tree nodes with their visits and values (dbuct_pns_tree_trimmer). The trimmers
+// count nothing: counters in their slots tally the nogoods trimmed below and the path and tree nodes erased.
 struct dbuct_pns_uranium_manifest {
     using shared_bind_map_t          = dbuct_bind_map<globalizer>;
     using binding_log_t              = pns_binding_log<globalizer>;
@@ -295,14 +299,18 @@ struct dbuct_pns_uranium_manifest {
                                                   typename dbuct_t::frame_stack_t,
                                                   typename dbuct_t::value_stack_controller_t,
                                                   solver_frame_depth_tracker, statistics_hub_t>;
+    using path_erase_counter_t = dbuct_pns_path_erase_counter<pns_linked_path_pool, dbuct_pns_trim_tally>;
+    using tree_node_erase_counter_t = dbuct_pns_tree_node_erase_counter<dbuct_visits_table_t, dbuct_pns_trim_tally>;
     using path_trimmer_t    = dbuct_pns_path_trimmer<pns_linked_path_pool, pns_linked_path_pool,
                                                      pns_erasable_goal_choice_cache, pns_erasable_nogood_store,
-                                                     dbuct_pns_turn_tree_nodes, pns_linked_path_pool,
+                                                     dbuct_pns_turn_tree_nodes, path_erase_counter_t,
                                                      pns_linked_path_pool>;
     using tree_trimmer_t    = dbuct_pns_tree_trimmer<dbuct_pns_turn_tree_nodes, trimmable_tree_walker,
-                                                     dbuct_visits_table_t, dbuct_value_table_t, trimmable_tree_walker>;
-    using nogood_trimmer_t  = dbuct_pns_nogood_trimmer<path_trimmer_t, tree_trimmer_t, dbuct_pns_trim_tally>;
-    using trimming_retractor_t = pns_trimming_retractor<retractor_t, pns_untrimmed_nogoods, nogood_trimmer_t>;
+                                                     tree_node_erase_counter_t, dbuct_value_table_t,
+                                                     trimmable_tree_walker>;
+    using nogood_trimmer_t  = dbuct_pns_nogood_trimmer<path_trimmer_t, tree_trimmer_t>;
+    using nogood_trim_counter_t = dbuct_pns_nogood_trim_counter<nogood_trimmer_t, dbuct_pns_trim_tally>;
+    using trimming_retractor_t = pns_trimming_retractor<retractor_t, pns_untrimmed_nogoods, nogood_trim_counter_t>;
     using solver_t          = pns_solver<initial_goals_activator_t, episode_runner_t, path_decisions_collector_t,
                                          conflict_goal_recorder_t, conflict_set_finder_t, nogood_learner_t,
                                          pns_turn_records, reward_t, reward_t, reward_t, trimming_retractor_t>;
@@ -419,9 +427,12 @@ struct dbuct_pns_uranium_manifest {
     episode_runner_t               episode_runner_;
     reward_t                       reward_;
     retractor_t                    retractor_;
+    path_erase_counter_t           path_erase_counter_;
+    tree_node_erase_counter_t      tree_node_erase_counter_;
     path_trimmer_t                 path_trimmer_;
     tree_trimmer_t                 tree_trimmer_;
     nogood_trimmer_t               nogood_trimmer_;
+    nogood_trim_counter_t          nogood_trim_counter_;
     trimming_retractor_t           trimming_retractor_;
     solver_t                       solver_;
     normalizer_t                   normalizer_;
