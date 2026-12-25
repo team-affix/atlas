@@ -1,5 +1,5 @@
 #include <stdexcept>
-#include <unordered_set>
+#include <vector>
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 #include "infrastructure/pns_shared_degree_finder.hpp"
@@ -9,10 +9,10 @@ using ::testing::Return;
 
 namespace {
 
-using key_set_t = std::unordered_set<uint32_t>;
+using key_list_t = std::vector<uint32_t>;
 
 struct MockFindRepresentatives {
-    MOCK_METHOD(const key_set_t*, find_representatives, (const goal_lineage*), (const));
+    MOCK_METHOD(const key_list_t*, find_representatives, (const goal_lineage*), (const));
 };
 
 struct MockCountGoalsHolding {
@@ -21,7 +21,7 @@ struct MockCountGoalsHolding {
 
 struct PnsSharedDegreeFinderTest : public ::testing::Test {
     goal_lineage goal{.parent = nullptr, .idx = 0};
-    key_set_t two_representatives{10, 11};
+    key_list_t two_representatives{10, 11};
     NiceMock<MockFindRepresentatives> representatives;
     NiceMock<MockCountGoalsHolding> holders;
     pns_shared_degree_finder<NiceMock<MockFindRepresentatives>, NiceMock<MockCountGoalsHolding>>

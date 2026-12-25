@@ -61,7 +61,7 @@ struct PnsNogoodChildFinderTest : public ::testing::Test {
     pns_path current{.parent = nullptr, .resolution = nullptr, .depth = 1};
     pns_path child_0{.parent = &current, .resolution = &option_0, .depth = 2};
     pns_path child_1{.parent = &current, .resolution = &option_1, .depth = 2};
-    pns_conflict_set child_0_failed{.decisions = {&child_0}};
+    pns_conflict_set child_0_failed = pns_conflict_set::of({&child_0});
     ra_rule_id_set candidates;
 
     NiceMock<MockGetGoalCandidateRuleIds> candidate_rules;
@@ -97,7 +97,7 @@ TEST_F(PnsNogoodChildFinderTest, AGoalWithNoNogoodChildrenYieldsNothing) {
 }
 
 TEST_F(PnsNogoodChildFinderTest, EveryNogoodChildIsYieldedEvenIfTheConsumerEliminatesCandidatesMeanwhile) {
-    pns_conflict_set child_1_failed{.decisions = {&child_1}};
+    pns_conflict_set child_1_failed = pns_conflict_set::of({&child_1});
     ON_CALL(nogoods, find_nogood(&child_1)).WillByDefault(Return(&child_1_failed));
     std::vector<pns_nogood_child> found;
     auto nogood_children = finder.find_nogood_children(&goal);

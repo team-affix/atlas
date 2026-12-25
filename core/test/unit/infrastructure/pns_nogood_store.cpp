@@ -6,7 +6,7 @@ namespace {
 struct PnsNogoodStoreTest : public ::testing::Test {
     pns_path decision{.parent = nullptr, .resolution = nullptr};
     pns_path failed{.parent = &decision, .resolution = nullptr};
-    pns_conflict_set conflict_set{.decisions = {&decision}};
+    pns_conflict_set conflict_set = pns_conflict_set::of({&decision});
     pns_nogood_store store{};
 };
 

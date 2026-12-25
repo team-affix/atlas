@@ -137,7 +137,7 @@ struct PnsConflictAnalysisIntegrationTest : public ::testing::Test {
 }
 
 TEST_F(PnsConflictAnalysisIntegrationTest, AForcedResolutionIsBlamedOnTheDecisionsBehindItsOwnCauses) {
-    EXPECT_EQ(finder.find_conflict_set(&h).decisions, (std::set<const pns_path*>{decision_e, decision_d}));
+    EXPECT_EQ(finder.find_conflict_set(&h).decisions, pns_conflict_set::of({decision_e, decision_d}).decisions);
 }
 
 // d's unification bound Z to X's value a, already dereferenced, so the binding of Z leads back to e only through the
@@ -145,13 +145,13 @@ TEST_F(PnsConflictAnalysisIntegrationTest, AForcedResolutionIsBlamedOnTheDecisio
 TEST_F(PnsConflictAnalysisIntegrationTest, ABindingADecisionDereferencedIsAlsoBlamedOnTheDecisionsBehindWhatItRead) {
     clashes.add_clash(&k, pns_clash{.unification = {.goal = {&r_z, 0}, .head = {&r_b, 0}},
                                     .node = propagation_p});
-    EXPECT_EQ(finder.find_conflict_set(&k).decisions, (std::set<const pns_path*>{decision_e, decision_d}));
+    EXPECT_EQ(finder.find_conflict_set(&k).decisions, pns_conflict_set::of({decision_e, decision_d}).decisions);
 }
 
 TEST_F(PnsConflictAnalysisIntegrationTest, TheNewestBlamedDecisionIsLearnedAndRetracted) {
     EXPECT_EQ(learner.learn(finder.find_conflict_set(&h)), std::optional<const pns_path*>{decision_d});
     ASSERT_NE(nogoods.find_nogood(decision_d), nullptr);
-    EXPECT_EQ(nogoods.find_nogood(decision_d)->decisions, (std::set<const pns_path*>{decision_e, decision_d}));
+    EXPECT_EQ(nogoods.find_nogood(decision_d)->decisions, pns_conflict_set::of({decision_e, decision_d}).decisions);
 }
 
 TEST_F(PnsConflictAnalysisIntegrationTest, WhenBothOptionsOfTheLaterDecisionFailTheSearchBackjumpsToTheEarlierOne) {
@@ -159,19 +159,19 @@ TEST_F(PnsConflictAnalysisIntegrationTest, WhenBothOptionsOfTheLaterDecisionFail
     const pns_path* decision_d2 = paths.intern_path(decision_e, &d2);
     turns.record_turn(decision_d2, pns_turn_record{.options = {&d1, &d2}, .turn_count = 2, .decision_count = 2});
 
-    EXPECT_EQ(learner.learn(pns_conflict_set{.decisions = {decision_e, decision_d2}}),
+    EXPECT_EQ(learner.learn(pns_conflict_set::of({decision_e, decision_d2})),
               std::optional<const pns_path*>{decision_e});
     ASSERT_NE(nogoods.find_nogood(decision_e), nullptr);
-    EXPECT_EQ(nogoods.find_nogood(decision_e)->decisions, (std::set<const pns_path*>{decision_e}));
+    EXPECT_EQ(nogoods.find_nogood(decision_e)->decisions, pns_conflict_set::of({decision_e}).decisions);
 }
 
 TEST_F(PnsConflictAnalysisIntegrationTest, OnlyWhenEveryOptionOfEveryBlamedDecisionFailsAreTheGoalsRefuted) {
     learner.learn(finder.find_conflict_set(&h));
     const pns_path* decision_d2 = paths.intern_path(decision_e, &d2);
     turns.record_turn(decision_d2, pns_turn_record{.options = {&d1, &d2}, .turn_count = 2, .decision_count = 2});
-    learner.learn(pns_conflict_set{.decisions = {decision_e, decision_d2}});
+    learner.learn(pns_conflict_set::of({decision_e, decision_d2}));
     const pns_path* decision_e2 = paths.intern_path(nullptr, &e2);
     turns.record_turn(decision_e2, pns_turn_record{.options = {&e1, &e2}, .turn_count = 1, .decision_count = 1});
 
-    EXPECT_FALSE(learner.learn(pns_conflict_set{.decisions = {decision_e2}}).has_value());
+    EXPECT_FALSE(learner.learn(pns_conflict_set::of({decision_e2})).has_value());
 }

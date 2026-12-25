@@ -97,11 +97,11 @@ TEST_F(PnsConflictSetFinderTest, AnInitialGoalWithNoEliminationReasonsDependsOnN
 }
 
 TEST_F(PnsConflictSetFinderTest, AGoalCreatedByADecisionBlamesThatDecision) {
-    EXPECT_EQ(finder.find_conflict_set(&child_goal).decisions, (std::set<const pns_path*>{&decision}));
+    EXPECT_EQ(finder.find_conflict_set(&child_goal).decisions, pns_conflict_set::of({&decision}).decisions);
 }
 
 TEST_F(PnsConflictSetFinderTest, AGoalCreatedByAPropagationBlamesWhatThePropagationsGoalDependsOn) {
-    EXPECT_EQ(finder.find_conflict_set(&grandchild_goal).decisions, (std::set<const pns_path*>{&decision}));
+    EXPECT_EQ(finder.find_conflict_set(&grandchild_goal).decisions, pns_conflict_set::of({&decision}).decisions);
 }
 
 TEST_F(PnsConflictSetFinderTest, AClashBlamesTheDecisionsOwningTheBindingsItRead) {
@@ -110,22 +110,22 @@ TEST_F(PnsConflictSetFinderTest, AClashBlamesTheDecisionsOwningTheBindingsItRead
     ON_CALL(owners, find_owner(5)).WillByDefault(Return(&decision));
     ON_CALL(owners, find_owner(6)).WillByDefault(Return(&other_decision));
     EXPECT_EQ(finder.find_conflict_set(&root_goal).decisions,
-              (std::set<const pns_path*>{&decision, &other_decision}));
+              pns_conflict_set::of({&decision, &other_decision}).decisions);
 }
 
 TEST_F(PnsConflictSetFinderTest, AClashOnABindingOwnedByAPropagationExpandsThroughThePropagation) {
     ON_CALL(clashes, get_clashes(&root_goal)).WillByDefault(ReturnRef(one_clash));
     ON_CALL(explainer, explain(clash)).WillByDefault(Return(std::vector<uint32_t>{5}));
     ON_CALL(owners, find_owner(5)).WillByDefault(Return(&propagation));
-    EXPECT_EQ(finder.find_conflict_set(&root_goal).decisions, (std::set<const pns_path*>{&decision}));
+    EXPECT_EQ(finder.find_conflict_set(&root_goal).decisions, pns_conflict_set::of({&decision}).decisions);
 }
 
 TEST_F(PnsConflictSetFinderTest, ANogoodEliminationAddsItsConflictSetLessTheNogoodItself) {
-    const pns_conflict_set stored{.decisions = {&other_decision, &decision}};
+    const pns_conflict_set stored = pns_conflict_set::of({&other_decision, &decision});
     const std::vector<const pns_path*> eliminated_by{&other_decision};
     ON_CALL(nogoods_of_goal, get_nogood_eliminations(&root_goal)).WillByDefault(ReturnRef(eliminated_by));
     ON_CALL(nogoods, find_nogood(&other_decision)).WillByDefault(Return(&stored));
-    EXPECT_EQ(finder.find_conflict_set(&root_goal).decisions, (std::set<const pns_path*>{&decision}));
+    EXPECT_EQ(finder.find_conflict_set(&root_goal).decisions, pns_conflict_set::of({&decision}).decisions);
 }
 
 TEST_F(PnsConflictSetFinderTest, ATurnANogoodLeftWithOneOptionIsExpandedRatherThanBlamed) {
@@ -137,21 +137,21 @@ TEST_F(PnsConflictSetFinderTest, AGoalReachedTwiceIsExpandedOnce) {
     ON_CALL(clashes, get_clashes(&child_goal)).WillByDefault(ReturnRef(one_clash));
     ON_CALL(owners, find_owner(5)).WillByDefault(Return(&propagation));
     EXPECT_CALL(explainer, explain(clash)).Times(1).WillRepeatedly(Return(std::vector<uint32_t>{5}));
-    EXPECT_EQ(finder.find_conflict_set(&child_goal).decisions, (std::set<const pns_path*>{&decision}));
+    EXPECT_EQ(finder.find_conflict_set(&child_goal).decisions, pns_conflict_set::of({&decision}).decisions);
 }
 
 TEST_F(PnsConflictSetFinderTest, ADecisionAlsoBlamesTheOwnersOfTheBindingsItsOwnUnificationRead) {
     ON_CALL(resolution_explainer, explain_resolution(&decision)).WillByDefault(Return(std::vector<uint32_t>{7}));
     ON_CALL(owners, find_owner(7)).WillByDefault(Return(&other_decision));
     EXPECT_EQ(finder.find_conflict_set(&child_goal).decisions,
-              (std::set<const pns_path*>{&decision, &other_decision}));
+              pns_conflict_set::of({&decision, &other_decision}).decisions);
 }
 
 TEST_F(PnsConflictSetFinderTest, APropagationBlamesTheOwnersOfTheBindingsItsOwnUnificationRead) {
     ON_CALL(resolution_explainer, explain_resolution(&propagation)).WillByDefault(Return(std::vector<uint32_t>{7}));
     ON_CALL(owners, find_owner(7)).WillByDefault(Return(&other_decision));
     EXPECT_EQ(finder.find_conflict_set(&grandchild_goal).decisions,
-              (std::set<const pns_path*>{&decision, &other_decision}));
+              pns_conflict_set::of({&decision, &other_decision}).decisions);
 }
 
 TEST_F(PnsConflictSetFinderTest, ANodeReachedTwiceIsExplainedOnce) {
@@ -159,5 +159,10 @@ TEST_F(PnsConflictSetFinderTest, ANodeReachedTwiceIsExplainedOnce) {
     ON_CALL(explainer, explain(clash)).WillByDefault(Return(std::vector<uint32_t>{5}));
     ON_CALL(owners, find_owner(5)).WillByDefault(Return(&decision));
     EXPECT_CALL(resolution_explainer, explain_resolution(&decision)).Times(1);
-    EXPECT_EQ(finder.find_conflict_set(&child_goal).decisions, (std::set<const pns_path*>{&decision}));
+    EXPECT_EQ(finder.find_conflict_set(&child_goal).decisions, pns_conflict_set::of({&decision}).decisions);
+}
+
+TEST_F(PnsConflictSetFinderTest, ALaterSearchRevisitsWhatAnEarlierOneVisited) {
+    EXPECT_EQ(finder.find_conflict_set(&child_goal).decisions, pns_conflict_set::of({&decision}).decisions);
+    EXPECT_EQ(finder.find_conflict_set(&child_goal).decisions, pns_conflict_set::of({&decision}).decisions);
 }

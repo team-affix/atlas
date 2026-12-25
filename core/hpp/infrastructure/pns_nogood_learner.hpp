@@ -2,6 +2,8 @@
 #define PNS_NOGOOD_LEARNER_HPP
 
 #include <optional>
+#include <utility>
+#include <vector>
 #include "value_objects/pns_conflict_set.hpp"
 #include "value_objects/pns_path.hpp"
 #include "value_objects/pns_turn_record.hpp"
@@ -59,9 +61,14 @@ std::optional<const pns_path*> PNS_NOGOOD_LEARNER::learn(pns_conflict_set confli
         if (!alternatives.has_value())
             return newest;
         const pns_conflict_set goal_reasons = find_conflict_set_.find_conflict_set(newest->resolution->parent);
-        conflict_set.decisions.insert(alternatives.value().decisions.begin(), alternatives.value().decisions.end());
-        conflict_set.decisions.insert(goal_reasons.decisions.begin(), goal_reasons.decisions.end());
-        conflict_set.decisions.erase(newest);
+        std::vector<const pns_path*> merged;
+        merged.reserve(conflict_set.decisions.size() + alternatives.value().decisions.size()
+                       + goal_reasons.decisions.size());
+        merged.insert(merged.end(), conflict_set.decisions.begin(), conflict_set.decisions.end());
+        merged.insert(merged.end(), alternatives.value().decisions.begin(), alternatives.value().decisions.end());
+        merged.insert(merged.end(), goal_reasons.decisions.begin(), goal_reasons.decisions.end());
+        conflict_set = pns_conflict_set::of(std::move(merged));
+        std::erase(conflict_set.decisions, newest);
     }
     return std::nullopt;
 }
