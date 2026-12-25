@@ -46,6 +46,10 @@ detected, which could differ between visits, so the same solution was reported m
 goal resolved through a stored choice can still be pending, so pending unit goals that are no longer active are
 passed over (`pns_active_unit_goal_popper`).
 
+The cache is not optional. Every PNS solver must choose the goal it resolves next through `pns_cached_goal_chooser`,
+whatever chooser it injects behind it. Without it, path-keyed nogoods are only sound if every input to the goal choice
+follows from the path alone, which nothing checks.
+
 A goal can become unit, with only one candidate left, in two ways, and the two are handled differently. If
 unification with the current bindings eliminated its other candidates, that depends only on the path, so resolving it
 immediately as a forced resolution keeps the order deterministic for that path. If a nogood eliminated its other
