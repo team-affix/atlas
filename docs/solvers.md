@@ -56,6 +56,13 @@ per-episode budget on new path nodes (`--budget`). See [prefix-nogood-solvers.md
 **Reward:** on a conflict, `-(decisions in the learned nogood's prefix)`; on an exhausted budget,
 `-(decisions on the path)`; on a solution, `0`. `--exploration-constant` defaults to `--budget`.
 
+## dbuct-pns-uranium
+
+Gallium's search, with everything kept below each learned nogood erased when the search retracts: path nodes, their
+goal choices and nogoods, and DBUCT tree nodes with their visits and values. Same options and reward as Gallium. Each
+progress line adds how many nogoods were trimmed below and how many path and tree nodes that erased. See
+[prefix-nogood-solvers.md](prefix-nogood-solvers.md#trimming-uranium).
+
 ## Genius *(ridge + horizon)*
 
 Dual reward: horizon CGW at rule-scope nodes, ridge decision-count otherwise. See the genius manifests.

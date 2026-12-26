@@ -1,10 +1,11 @@
 # Prefix-nogood solvers (PNS)
 
-**Status:** design. `dbuct-pns-gallium` is the first member of the family.
+**Status:** design. `dbuct-pns-gallium` is the first member of the family. `dbuct-pns-uranium` is Gallium with
+memory trimmed below each nogood (see [Trimming](#trimming-uranium)).
 
 PNS is a class of sim-based solvers. Each member is a `<name>_manifest` + `<name>_runtime` and a CLI subcommand, like
 the other sim solvers. Shared infrastructure uses the `pns_` prefix. Glue to DBUCT uses `dbuct_pns_`. Gallium's own
-parts use `dbuct_pns_gallium_`.
+parts use `dbuct_pns_gallium_`, and Uranium's use `dbuct_pns_uranium_`.
 
 Passages marked **(unconfirmed)** are my inferences and wait for review.
 
@@ -229,3 +230,54 @@ lists between searches.
 
 The allocator matters more. On the Pythagorean example over 50,000 episodes, running under jemalloc or mimalloc
 instead of glibc's allocator made each unit of work about a third cheaper. Atlas links neither.
+
+## Trimming (Uranium)
+
+`dbuct-pns-uranium` runs Gallium's search unchanged: the same goal choice, nogoods, backjumping and reward. It adds one
+thing: whenever the search retracts, it erases everything kept below each nogood learned since the last retraction.
+
+Gallium keeps everything it ever builds. On the Pythagorean example, the path pool and the goal-choice cache were most
+of its memory. By 100,000 episodes, 99.8% of path nodes and goal-choice entries, and 97.9% of nogoods, lay strictly
+below some nogood.
+
+**Why nothing trimmed is needed again.** A nogood is a turn's path node. The turn's nogood filter never enters a child
+that is a nogood, and the goal-choice cache fixes which goal takes each turn, so no later episode reaches a path node
+strictly below a nogood. Conflict sets name only ancestor decisions. After retracting, the path cursor and DBUCT's
+frames stand above every nogood just learned, so the search holds nothing that is erased.
+
+**What is erased**, for each nogood:
+
+- Path nodes strictly below it, with each one's goal choice, nogood, and the DBUCT tree node its turn reached
+  (`dbuct_pns_path_trimmer`). The nogood itself is kept: the filter reads it.
+- DBUCT tree nodes strictly below the nogood's tree node, with their visits and values
+  (`dbuct_pns_tree_trimmer`). The nogood's tree node keeps its own visits and value.
+
+`dbuct_pns_nogood_trimmer` calls both.
+
+**Counting is kept apart from trimming.** The trimmers count nothing. Uranium puts a counter in three slots, and each
+counter forwards the call and then adds one to `dbuct_pns_trim_tally`:
+
+- `dbuct_pns_path_erase_counter`, in the path trimmer's erase-path slot, which is called once per erased path node.
+- `dbuct_pns_tree_node_erase_counter`, in the tree trimmer's erase-visits slot, which is called once per erased tree
+  node.
+- `dbuct_pns_nogood_trim_counter`, in the trimming retractor's trim-below slot, which is called once per nogood.
+
+A solver that trims without counting leaves the three counters out.
+
+**Cost.** Neither trimmer walks down from the root. The path pool links each path node to its children, and the DBUCT
+tree walker already holds each tree node's children, so a trim visits only what it erases. Each node is created once
+and erased at most once, so trimming over a whole run costs no more than building those nodes did.
+
+**How the parts fit.** Each is a wrapper in an existing slot:
+
+- `pns_untrimmed_nogood_recorder` fills the learner's insert slot. It stores each nogood and remembers it as untrimmed.
+- `pns_trimming_retractor` fills the solver's retract slot. It retracts, then trims below each untrimmed nogood.
+- `dbuct_pns_turn_tree_node_recorder` fills the turn taker's record slot. It records which DBUCT tree node each turn
+  reached: the last node DBUCT walked to while choosing (`last_walk_recorder`). A turn taken in a rollout walks nowhere
+  and has no tree node.
+- `trimmable_dbuct_manifest` is `dbuct_manifest` with a tree walker that lists and erases a node's children, and
+  visits and value tables that erase entries.
+
+**Output.** Each progress line adds `trims N (P paths, T tree nodes)`: how many nogoods were trimmed below since the
+previous line, and how many path nodes and DBUCT tree nodes that erased. A drop in sims/s that comes with large
+counts there is time spent trimming.
