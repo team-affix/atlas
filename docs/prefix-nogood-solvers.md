@@ -1,11 +1,12 @@
 # Prefix-nogood solvers (PNS)
 
 **Status:** design. `dbuct-pns-gallium` is the first member of the family. `dbuct-pns-uranium` is Gallium with
-memory trimmed below each nogood (see [Trimming](#trimming-uranium)).
+memory trimmed below each nogood (see [Trimming](#trimming-uranium)). `dbuct-pns-plutonium` is Uranium with its path
+nodes and DBUCT tree kept in a file and paged out over a memory budget (see [Paging](#paging-plutonium)).
 
 PNS is a class of sim-based solvers. Each member is a `<name>_manifest` + `<name>_runtime` and a CLI subcommand, like
 the other sim solvers. Shared infrastructure uses the `pns_` prefix. Glue to DBUCT uses `dbuct_pns_`. Gallium's own
-parts use `dbuct_pns_gallium_`, and Uranium's use `dbuct_pns_uranium_`.
+parts use `dbuct_pns_gallium_`, Uranium's use `dbuct_pns_uranium_`, and Plutonium's use `dbuct_pns_plutonium_`.
 
 Passages marked **(unconfirmed)** are my inferences and wait for review.
 
@@ -281,3 +282,66 @@ and erased at most once, so trimming over a whole run costs no more than buildin
 **Output.** Each progress line adds `trims N (P paths, T tree nodes)`: how many nogoods were trimmed below since the
 previous line, and how many path nodes and DBUCT tree nodes that erased. A drop in sims/s that comes with large
 counts there is time spent trimming.
+
+## Paging (Plutonium)
+
+`dbuct-pns-plutonium` runs Uranium's search unchanged, trimming included. It changes where the path nodes and the DBUCT
+tree are kept, so that memory stays under a budget however long the search runs.
+
+Uranium trims only below nogoods. Path nodes and DBUCT tree nodes that are not below any nogood are kept for the whole
+run. On the `aml` problem (`chc/simple.chc` and `chc/simple_prims.chc` from the `aml` repository, budget 15,
+exploration constant 15, grant k 10) Uranium grew about 1.6 KB per episode, and a run reached 22.6 GB at 14.1M sims.
+Over 500,000 episodes, path nodes, goal choices and the DBUCT tree were about 95% of that growth, estimated from
+each structure's entry count and entry size; nogoods and lineages were the rest.
+
+**What is paged.** Two stores keep those parts as fixed-size records in one file-backed region:
+
+- `pns_paged_path_store` keeps a path node, its first child and next sibling, the goal chosen there and the tree node
+  its turn reached, in one 64-byte record (`pns_paged_path_record`). The node is the record's first member, so the
+  `const pns_path*` the kernel holds is the record's address. It fills every slot that Uranium fills with
+  `pns_linked_path_pool`, `pns_erasable_goal_choice_cache` and `dbuct_pns_turn_tree_nodes`. A node is found by
+  scanning its parent's children, so there is no hash table. The root's children and goal choice live in a record of
+  the root's own. Erasing a node clears its record and releases it to be handed out again.
+- `paged_mcts_tree` keeps a DBUCT tree node, its visits, value, first child, next sibling and the choice leading to it,
+  in one 48-byte record (`paged_mcts_tree_record`). A node's id is its record's address. It fills the walker, visits
+  and value slots that Uranium fills with `trimmable_tree_walker`, `erasable_visits_table` and
+  `erasable_value_table`. Erasing a node's children unlinks them and leaves their records unused, so ids are never
+  reused, as with `trimmable_tree_walker`.
+
+Nogoods, lineages and per-episode state stay in ordinary memory.
+
+**The region.** `pns_mapped_region` makes a file under `--cache-dir` (default `/var/tmp`) and unlinks it at once, so
+nothing is left behind when the process ends. It reserves 1 TB of addresses once and grows the file inside them, so
+an address never moves, and hands the file out in 1 MB chunks. Each chunk's disk space is allocated
+(`posix_fallocate`) when the chunk is carved, so a full disk stops the run with an error message. Without that, the
+first write to a page with no disk space behind it killed the process with a bus error. `pns_record_slab` cuts records of one size from the
+chunks it is given; each chunk holds one record size, and a record never crosses a chunk's end. Released records are
+handed out again, most recently released first, before a new one is cut. `injected_tree_dbuct_manifest` is
+`trimmable_dbuct_manifest` with the walker and tables injected, so one `paged_mcts_tree` fills them all.
+
+**Which chunks are paged out.** Both stores touch a record's chunk on every read and write (`pns_chunk_clock`), and
+the clock remembers the episode of each chunk's latest touch. After every episode, `pns_residency_retractor` (in the
+solver's retract slot, around Uranium's trimming retractor) measures the process's resident memory from
+`/proc/self/statm`. Over `--memory-budget-mb` (default 4096), `pns_residency_trimmer` pages out chunks, least recently
+touched first, until resident memory is at most 7/8 of the budget. A chunk not touched since it was paged out is
+skipped. The budget is for the whole process, so the parts kept in ordinary memory count against it too.
+
+A chunk is paged out with `madvise(MADV_PAGEOUT)`, or `MADV_DONTNEED` where that is refused. On the kernel this was
+built on (Linux 6.18, ext4), `MADV_PAGEOUT` on 512 MB of written pages dropped the process's resident memory at once,
+while the pages stayed in the page cache, where the kernel writes them to the file and frees them when memory is
+needed. A page read again comes back from the page cache, or from the file once it has been freed.
+
+**Measured.** On the `aml` problem above, 60 seconds each, one run at a time:
+
+| Solver | sims/s | peak RSS |
+|---|---|---|
+| Uranium | 1,237–1,268 | 144 MB |
+| Plutonium, `--memory-budget-mb 4096` | 1,381–1,420 | 78 MB |
+| Plutonium, `--memory-budget-mb 40` | 1,315–1,342 | 39 MB |
+
+300 seconds each, the two run side by side on a 4-core machine:
+
+| Solver | sims in 300 s | peak RSS | RSS at the end |
+|---|---|---|---|
+| Uranium | 350,000 by 274 s | 662 MB | 662 MB |
+| Plutonium, `--memory-budget-mb 256` | 400,000 by 299 s | 255 MB | 228 MB |

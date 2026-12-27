@@ -63,6 +63,14 @@ goal choices and nogoods, and DBUCT tree nodes with their visits and values. Sam
 progress line adds how many nogoods were trimmed below and how many path and tree nodes that erased. See
 [prefix-nogood-solvers.md](prefix-nogood-solvers.md#trimming-uranium).
 
+## dbuct-pns-plutonium
+
+Uranium's search, with path nodes (and their goal choices and turn tree nodes) and the DBUCT tree kept as records in a
+file under `--cache-dir` (default `/var/tmp`, unlinked once made). While the process's resident memory is over
+`--memory-budget-mb` (default 4096), the least recently touched 1 MB chunks of that file are paged out after each
+episode. Same options, reward and progress lines as Uranium. See
+[prefix-nogood-solvers.md](prefix-nogood-solvers.md#paging-plutonium).
+
 ## Genius *(ridge + horizon)*
 
 Dual reward: horizon CGW at rule-scope nodes, ridge decision-count otherwise. See the genius manifests.
