@@ -14,6 +14,7 @@
 #include "infrastructure/dbuct_quell_fc_command_handler.hpp"
 #include "infrastructure/dbuct_pns_gallium_command_handler.hpp"
 #include "infrastructure/dbuct_pns_uranium_command_handler.hpp"
+#include "infrastructure/dbuct_pns_plutonium_command_handler.hpp"
 #include "infrastructure/dbuct_ridge_command_handler.hpp"
 #include "infrastructure/dbuct_ridge_bt_command_handler.hpp"
 #include "infrastructure/dbuct_ridge_fc_command_handler.hpp"
@@ -705,6 +706,50 @@ int main(int argc, char** argv) {
                                                 : static_cast<double>(dbuct_pns_uranium_opts.budget),
                                             dbuct_pns_uranium_opts.grant_k,
                                             dbuct_pns_uranium_opts.sim_progress_interval);
+        h();
+    });
+
+    struct {
+        std::string file;
+        std::string goals_str;
+        size_t budget                 = 1000;
+        uint32_t seed                 = 0;
+        std::optional<double> exploration_constant;
+        double grant_k = dbuct_pns_plutonium_runtime::k_default_grant_k;
+        size_t memory_budget_mb       = 4096;
+        std::string cache_dir         = "/var/tmp";
+        size_t sim_progress_interval  = 1000;
+    } dbuct_pns_plutonium_opts;
+
+    auto* dbuct_pns_plutonium_sub = app.add_subcommand(
+        "dbuct-pns-plutonium",
+        "Run Plutonium: Uranium's search with path nodes and the DBUCT tree in a file under --cache-dir, paging the "
+        "least recently touched parts out while resident memory is over --memory-budget-mb");
+    dbuct_pns_plutonium_sub->add_option("file", dbuct_pns_plutonium_opts.file, "CHC input file")->required();
+    dbuct_pns_plutonium_sub->add_option("-g,--goal", dbuct_pns_plutonium_opts.goals_str, "Goal body string, e.g. \"p(X), q(X)\"")->required();
+    dbuct_pns_plutonium_sub->add_option("--budget", dbuct_pns_plutonium_opts.budget,
+                          "New path nodes one episode may make before it stops as exhausted");
+    dbuct_pns_plutonium_sub->add_option("--seed", dbuct_pns_plutonium_opts.seed, "RNG seed");
+    dbuct_pns_plutonium_sub->add_option("--exploration-constant", dbuct_pns_plutonium_opts.exploration_constant,
+                          "MCTS exploration constant (default: the budget)");
+    dbuct_pns_plutonium_sub->add_option("--grant-k", dbuct_pns_plutonium_opts.grant_k,
+                          "DBUCT visit-proportional grant k (grant = 1 + k * visits; larger camps longer)");
+    dbuct_pns_plutonium_sub->add_option("--memory-budget-mb", dbuct_pns_plutonium_opts.memory_budget_mb,
+                          "Resident memory, in MiB, above which stored path and tree nodes are paged out to the file");
+    dbuct_pns_plutonium_sub->add_option("--cache-dir", dbuct_pns_plutonium_opts.cache_dir,
+                          "Directory for the cache file (unlinked once made, so nothing is left behind)");
+    dbuct_pns_plutonium_sub->add_option("--sim-progress-interval", dbuct_pns_plutonium_opts.sim_progress_interval,
+                          "Print sim progress every N sims (0 disables)");
+    dbuct_pns_plutonium_sub->callback([&]() {
+        dbuct_pns_plutonium_command_handler h(dbuct_pns_plutonium_opts.file, dbuct_pns_plutonium_opts.goals_str,
+                                              dbuct_pns_plutonium_opts.budget, dbuct_pns_plutonium_opts.seed,
+                                              dbuct_pns_plutonium_opts.exploration_constant.has_value()
+                                                ? dbuct_pns_plutonium_opts.exploration_constant.value()
+                                                : static_cast<double>(dbuct_pns_plutonium_opts.budget),
+                                              dbuct_pns_plutonium_opts.grant_k,
+                                              dbuct_pns_plutonium_opts.memory_budget_mb << 20,
+                                              dbuct_pns_plutonium_opts.cache_dir,
+                                              dbuct_pns_plutonium_opts.sim_progress_interval);
         h();
     });
 
