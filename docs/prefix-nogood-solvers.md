@@ -312,7 +312,9 @@ Nogoods, lineages and per-episode state stay in ordinary memory.
 
 **The region.** `pns_mapped_region` makes a file under `--cache-dir` (default `/var/tmp`) and unlinks it at once, so
 nothing is left behind when the process ends. It reserves 1 TB of addresses once and grows the file inside them, so
-an address never moves, and hands the file out in 1 MB chunks. `pns_record_slab` cuts records of one size from the
+an address never moves, and hands the file out in 1 MB chunks. Each chunk's disk space is allocated
+(`posix_fallocate`) when the chunk is carved, so a full disk stops the run with an error message. Without that, the
+first write to a page with no disk space behind it killed the process with a bus error. `pns_record_slab` cuts records of one size from the
 chunks it is given; each chunk holds one record size, and a record never crosses a chunk's end. Released records are
 handed out again, most recently released first, before a new one is cut. `injected_tree_dbuct_manifest` is
 `trimmable_dbuct_manifest` with the walker and tables injected, so one `paged_mcts_tree` fills them all.

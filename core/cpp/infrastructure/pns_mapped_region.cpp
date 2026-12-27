@@ -2,6 +2,7 @@
 #include <bit>
 #include <cerrno>
 #include <cstring>
+#include <fcntl.h>
 #include <stdexcept>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -47,8 +48,12 @@ std::byte* pns_mapped_region::carve_chunk() {
     const size_t grown_bytes = (chunk_count_ + 1) * chunk_bytes_;
     if (grown_bytes > reserved_bytes_)
         throw std::runtime_error("mapped region: the reserved addresses are used up");
-    if (::ftruncate(descriptor_, static_cast<off_t>(grown_bytes)) != 0)
+    const int failure = ::posix_fallocate(descriptor_, static_cast<off_t>(chunk_count_ * chunk_bytes_),
+                                          static_cast<off_t>(chunk_bytes_));
+    if (failure != 0) {
+        errno = failure;
         throw region_error("cannot grow the file");
+    }
     std::byte* chunk = base_ + chunk_count_ * chunk_bytes_;
     ++chunk_count_;
     return chunk;
