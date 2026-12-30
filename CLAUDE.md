@@ -169,7 +169,8 @@ no overloads, no default args, no default member initializers. Paired operations
   `dbuct_` (a solver family that parallels the plain one), `pns_` (prefix-nogood solver kernel, see
   `docs/prefix-nogood-solvers.md`), `dbuct_pns_` (its DBUCT glue), `dbuct_pns_gallium_` (Gallium's reward and
   composition), `dbuct_pns_uranium_` (Uranium's composition: Gallium plus trimming below nogoods),
-  `dbuct_pns_plutonium_` (Plutonium's composition: Uranium over file-backed, paged path and tree stores).
+  `dbuct_pns_plutonium_` (Plutonium's composition: Uranium over file-backed, paged path and tree stores),
+  `dbuct_pns_curium_` (Curium's composition: Gallium plus tables of answers shared between goals).
 
 ## PUD-specific decisions (from docs/pud-solver-architecture.md)
 

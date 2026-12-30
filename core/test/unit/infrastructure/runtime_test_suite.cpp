@@ -16,6 +16,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <unordered_set>
 #include <variant>
 #include <vector>
 #include <gtest/gtest.h>
@@ -30,6 +31,7 @@
 #include "infrastructure/dbuct_quell_fc_runtime.hpp"
 #include "infrastructure/dbuct_phoenix_runtime.hpp"
 #include "infrastructure/dbuct_phoenix_fc_runtime.hpp"
+#include "infrastructure/dbuct_pns_curium_runtime.hpp"
 #include "infrastructure/dbuct_pns_gallium_runtime.hpp"
 #include "infrastructure/dbuct_pns_uranium_runtime.hpp"
 #include "infrastructure/dbuct_pns_plutonium_runtime.hpp"
@@ -74,7 +76,8 @@ enum class runtime_kind {
     horizon, horizon_fc, dbuct_horizon, dbuct_horizon_fc,
     quell, quell_fc, dbuct_quell, dbuct_quell_fc,
     genius, genius_fc, dbuct_genius, dbuct_genius_fc,
-    dbuct_pns_gallium, dbuct_pns_uranium, dbuct_pns_plutonium
+    dbuct_pns_gallium, dbuct_pns_uranium, dbuct_pns_plutonium,
+    dbuct_pns_curium, dbuct_pns_curium_tabled
 };
 
 // Type-erased runtime reference for testing across all runtime types.
@@ -87,7 +90,8 @@ struct runtime_ref {
         horizon_runtime*, horizon_fc_runtime*, dbuct_horizon_runtime*, dbuct_horizon_fc_runtime*,
         quell_runtime*, quell_fc_runtime*, dbuct_quell_runtime*, dbuct_quell_fc_runtime*,
         genius_runtime*, genius_fc_runtime*, dbuct_genius_runtime*, dbuct_genius_fc_runtime*,
-        dbuct_pns_gallium_runtime*, dbuct_pns_uranium_runtime*, dbuct_pns_plutonium_runtime*>;
+        dbuct_pns_gallium_runtime*, dbuct_pns_uranium_runtime*, dbuct_pns_plutonium_runtime*,
+        dbuct_pns_curium_runtime*>;
     explicit runtime_ref(variant_t v) : v_(v) {}
     bool next() { return std::visit([](auto* r) { return r->next(); }, v_); }
     bool solved() const { return std::visit([](const auto* r) { return r->solved(); }, v_); }
@@ -138,8 +142,17 @@ struct runtime_session_holder {
     std::optional<dbuct_pns_gallium_runtime> dbuct_pns_gallium;
     std::optional<dbuct_pns_uranium_runtime> dbuct_pns_uranium;
     std::optional<dbuct_pns_plutonium_runtime> dbuct_pns_plutonium;
+    std::optional<dbuct_pns_curium_runtime> dbuct_pns_curium;
     std::optional<runtime_ref> ref;
 };
+
+// Every functor a test has named, so that every goal of a rule body is resolved through a table.
+std::unordered_set<uint32_t> every_functor(const test_functors& functors) {
+    std::unordered_set<uint32_t> ids;
+    for (const auto& [name, id] : functors.cache)
+        ids.insert(id);
+    return ids;
+}
 
 runtime_ref& make_runtime_session(
     runtime_session_holder& holder,
@@ -428,6 +441,21 @@ runtime_ref& make_runtime_session(
                 size_t(4096) << 20,
                 "/var/tmp");
             holder.ref.emplace(runtime_ref::variant_t{&*holder.dbuct_pns_plutonium});
+            return *holder.ref;
+        case runtime_kind::dbuct_pns_curium:
+        case runtime_kind::dbuct_pns_curium_tabled:
+            holder.dbuct_pns_curium.emplace(
+                database,
+                goals,
+                initial_frame_offset,
+                max_resolutions,
+                seed,
+                // Curium's exploration constant defaults to its budget in the CLI; the suite does the same.
+                static_cast<double>(max_resolutions),
+                dbuct_pns_curium_runtime::k_default_grant_k,
+                kind == runtime_kind::dbuct_pns_curium_tabled ? every_functor(holder.functors)
+                                                              : std::unordered_set<uint32_t>{});
+            holder.ref.emplace(runtime_ref::variant_t{&*holder.dbuct_pns_curium});
             return *holder.ref;
     }
     throw std::logic_error("unknown runtime_kind");
@@ -1656,6 +1684,9 @@ TEST_P(RuntimeParamTest, EnumeratesAddPairsSummingExactlyTen) {
 }
 
 TEST_P(RuntimeParamTest, EnumeratesMulPairsProductEight) {
+    if (GetParam() == runtime_kind::dbuct_pns_curium_tabled)
+        GTEST_SKIP() << "tables a relation with endless answers, which the query would have to search through";
+
     static constexpr size_t kInitialVarCount = 2;
     static constexpr size_t kPeanoBudget = 256;
 
@@ -1819,6 +1850,9 @@ TEST_P(RuntimeParamTest, EnumeratesDualBoundedSharedXSums) {
 }
 
 TEST_P(RuntimeParamTest, EnumeratesCatalanTreesWithFiveNodes) {
+    if (GetParam() == runtime_kind::dbuct_pns_curium_tabled)
+        GTEST_SKIP() << "tables a relation with endless answers, which the query would have to search through";
+
     static constexpr size_t kInitialVarCount = 1;
     static constexpr size_t kCatalanBudget = 70;
 
@@ -2196,6 +2230,9 @@ TEST_P(RuntimeParamTest, EnumeratesTwoChoiceClauseSolutions) {
 // Tier H — novel CHC synthesis
 
 TEST_P(RuntimeParamTest, EnumeratesCollatzOneStepPreimagesOfTen) {
+    if (GetParam() == runtime_kind::dbuct_pns_curium_tabled)
+        GTEST_SKIP() << "tables a relation with endless answers, which the query would have to search through";
+
     static constexpr size_t kInitialVarCount = 1;
     /*
      * Intent: inverse branching on the Collatz step relation.
@@ -2955,6 +2992,9 @@ TEST_P(RuntimeParamTest, FindsEvenParityListOfLengthFour) {
 // Tier I — recursive + large-search CHC synthesis
 
 TEST_P(RuntimeParamTest, EnumeratesPeanoTriplesInsideTetrahedron) {
+    if (GetParam() == runtime_kind::dbuct_pns_curium_tabled)
+        GTEST_SKIP() << "tables a relation with endless answers, which the query would have to search through";
+
     static constexpr size_t kInitialVarCount = 5;
     /*
      * Intent: 3D sum simplex — all (x,y,z) with x+y+z < 9.
@@ -3056,6 +3096,9 @@ TEST_P(RuntimeParamTest, EnumeratesLatticePathsFourByFour) {
      */
     static constexpr size_t kTierIBudget = 512;
     static constexpr size_t kExpectedPaths = 70u;
+    // A table keeps one answer however many proofs it has, so with every goal below the query tabled only the query's own
+    // choice between its two rules is left to count.
+    static constexpr size_t kExpectedTabledPaths = 2u;
 
     auto peano_saved = [&](int n) -> const expr* {
         const expr* p = saved_expr_pool_.make_functor(holder_.functors.id("zero"), {});
@@ -3087,7 +3130,8 @@ TEST_P(RuntimeParamTest, EnumeratesLatticePathsFourByFour) {
         if (session.solved())
             ++count;
     }
-    EXPECT_EQ(count, kExpectedPaths);
+    const bool tabled = GetParam() == runtime_kind::dbuct_pns_curium_tabled;
+    EXPECT_EQ(count, tabled ? kExpectedTabledPaths : kExpectedPaths);
 }
 
 TEST_P(RuntimeParamTest, EnumeratesOrderedCompositionsOfEight) {
@@ -3681,7 +3725,8 @@ INSTANTIATE_TEST_SUITE_P(
                       runtime_kind::genius, runtime_kind::genius_fc,
                       runtime_kind::dbuct_genius, runtime_kind::dbuct_genius_fc,
                       runtime_kind::dbuct_pns_gallium, runtime_kind::dbuct_pns_uranium,
-                      runtime_kind::dbuct_pns_plutonium),
+                      runtime_kind::dbuct_pns_plutonium,
+                      runtime_kind::dbuct_pns_curium, runtime_kind::dbuct_pns_curium_tabled),
     [](const ::testing::TestParamInfo<runtime_kind>& info) {
         switch (info.param) {
             case runtime_kind::basic:              return "basic";
@@ -3710,6 +3755,8 @@ INSTANTIATE_TEST_SUITE_P(
             case runtime_kind::dbuct_pns_gallium:  return "dbuct_pns_gallium";
             case runtime_kind::dbuct_pns_uranium:  return "dbuct_pns_uranium";
             case runtime_kind::dbuct_pns_plutonium: return "dbuct_pns_plutonium";
+            case runtime_kind::dbuct_pns_curium:   return "dbuct_pns_curium";
+            case runtime_kind::dbuct_pns_curium_tabled: return "dbuct_pns_curium_tabled";
         }
         return "unknown";
     });

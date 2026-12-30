@@ -2,7 +2,8 @@
 // ridge_bt_command_handler, ridge_bt_fgt_command_handler, ridge_fc_command_handler,
 // horizon_command_handler, genius_command_handler, quell_command_handler,
 // dbuct_ridge_bt_command_handler, and dbuct_* (including quell-fc / dbuct-quell / dbuct-quell-fc, and the
-// prefix-nogood solvers dbuct-pns-gallium / dbuct-pns-uranium / dbuct-pns-plutonium).
+// prefix-nogood solvers dbuct-pns-gallium / dbuct-pns-uranium / dbuct-pns-plutonium /
+// dbuct-pns-curium).
 // Example DBs under cli/examples/.
 
 #include <sstream>
@@ -14,6 +15,7 @@
 #include "infrastructure/dbuct_genius_fc_command_handler.hpp"
 #include "infrastructure/dbuct_horizon_command_handler.hpp"
 #include "infrastructure/dbuct_horizon_fc_command_handler.hpp"
+#include "infrastructure/dbuct_pns_curium_command_handler.hpp"
 #include "infrastructure/dbuct_pns_gallium_command_handler.hpp"
 #include "infrastructure/dbuct_pns_uranium_command_handler.hpp"
 #include "infrastructure/dbuct_pns_plutonium_command_handler.hpp"
@@ -51,7 +53,8 @@ enum class cli_solver_kind {
     horizon, horizon_fc, dbuct_horizon, dbuct_horizon_fc,
     quell, quell_fc, dbuct_quell, dbuct_quell_fc,
     genius, genius_fc, dbuct_genius, dbuct_genius_fc,
-    dbuct_pns_gallium, dbuct_pns_uranium, dbuct_pns_plutonium
+    dbuct_pns_gallium, dbuct_pns_uranium, dbuct_pns_plutonium,
+    dbuct_pns_curium, dbuct_pns_curium_tabled
 };
 
 struct CommandHandlerParamTest : public ::testing::TestWithParam<cli_solver_kind> {
@@ -84,7 +87,8 @@ INSTANTIATE_TEST_SUITE_P(
                       cli_solver_kind::genius, cli_solver_kind::genius_fc,
                       cli_solver_kind::dbuct_genius, cli_solver_kind::dbuct_genius_fc,
                       cli_solver_kind::dbuct_pns_gallium, cli_solver_kind::dbuct_pns_uranium,
-                      cli_solver_kind::dbuct_pns_plutonium),
+                      cli_solver_kind::dbuct_pns_plutonium,
+                      cli_solver_kind::dbuct_pns_curium, cli_solver_kind::dbuct_pns_curium_tabled),
     [](const auto& info) {
         switch (info.param) {
             case cli_solver_kind::basic:              return "basic";
@@ -116,6 +120,8 @@ INSTANTIATE_TEST_SUITE_P(
             case cli_solver_kind::dbuct_pns_gallium:  return "dbuct_pns_gallium";
             case cli_solver_kind::dbuct_pns_uranium:  return "dbuct_pns_uranium";
             case cli_solver_kind::dbuct_pns_plutonium: return "dbuct_pns_plutonium";
+            case cli_solver_kind::dbuct_pns_curium:   return "dbuct_pns_curium";
+            case cli_solver_kind::dbuct_pns_curium_tabled: return "dbuct_pns_curium_tabled";
         }
         return "unknown";
     });
@@ -330,6 +336,18 @@ void construct_handler(const std::string& file, const std::string& goal, size_t 
                 CommandHandlerParamTest::kMemoryBudgetBytes, CommandHandlerParamTest::kCacheDirectory,
                 CommandHandlerParamTest::kSimProgressInterval);
             break;
+        case cli_solver_kind::dbuct_pns_curium:
+            dbuct_pns_curium_command_handler(
+                file, goal, max_res, CommandHandlerParamTest::kSeed,
+                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, {}, false,
+                CommandHandlerParamTest::kSimProgressInterval);
+            break;
+        case cli_solver_kind::dbuct_pns_curium_tabled:
+            dbuct_pns_curium_command_handler(
+                file, goal, max_res, CommandHandlerParamTest::kSeed,
+                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, {}, true,
+                CommandHandlerParamTest::kSimProgressInterval);
+            break;
     }
 }
 
@@ -513,6 +531,18 @@ std::string run_handler_capture(
                 file, goal, max_resolutions, CommandHandlerParamTest::kSeed,
                 CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK,
                 CommandHandlerParamTest::kMemoryBudgetBytes, CommandHandlerParamTest::kCacheDirectory,
+                CommandHandlerParamTest::kSimProgressInterval)();
+            break;
+        case cli_solver_kind::dbuct_pns_curium:
+            dbuct_pns_curium_command_handler(
+                file, goal, max_resolutions, CommandHandlerParamTest::kSeed,
+                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, {}, false,
+                CommandHandlerParamTest::kSimProgressInterval)();
+            break;
+        case cli_solver_kind::dbuct_pns_curium_tabled:
+            dbuct_pns_curium_command_handler(
+                file, goal, max_resolutions, CommandHandlerParamTest::kSeed,
+                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, {}, true,
                 CommandHandlerParamTest::kSimProgressInterval)();
             break;
     }

@@ -3,10 +3,12 @@
 **Status:** design. `dbuct-pns-gallium` is the first member of the family. `dbuct-pns-uranium` is Gallium with
 memory trimmed below each nogood (see [Trimming](#trimming-uranium)). `dbuct-pns-plutonium` is Uranium with its path
 nodes and DBUCT tree kept in a file and paged out over a memory budget (see [Paging](#paging-plutonium)).
+`dbuct-pns-curium` is Gallium with tables of answers shared between goals (see [Tabling](#tabling-curium)).
 
 PNS is a class of sim-based solvers. Each member is a `<name>_manifest` + `<name>_runtime` and a CLI subcommand, like
 the other sim solvers. Shared infrastructure uses the `pns_` prefix. Glue to DBUCT uses `dbuct_pns_`. Gallium's own
-parts use `dbuct_pns_gallium_`, Uranium's use `dbuct_pns_uranium_`, and Plutonium's use `dbuct_pns_plutonium_`.
+parts use `dbuct_pns_gallium_`, Uranium's use `dbuct_pns_uranium_`, and Plutonium's use `dbuct_pns_plutonium_`. Curium's
+manifest and runtime use `dbuct_pns_curium_`; its other parts are shared infrastructure.
 
 Passages marked **(unconfirmed)** are my inferences and wait for review.
 
@@ -345,3 +347,48 @@ needed. A page read again comes back from the page cache, or from the file once 
 |---|---|---|---|
 | Uranium | 350,000 by 274 s | 662 MB | 662 MB |
 | Plutonium, `--memory-budget-mb 256` | 400,000 by 299 s | 255 MB | 228 MB |
+
+## Tabling (Curium)
+
+`dbuct-pns-curium` adds tables to Gallium's search. It does not trim: a nogood learned from a table can expire, so what
+lies below it may be needed again.
+
+**One search, many tasks.** There is one kernel and no search inside another. The root goal carries the query's
+variables, and its options are the search's tasks. The first task is the query. Each table adds one: a rule whose body
+is the table's call. DBUCT picks the task as it picks any other option (`pns_query_opener`, `pns_table_opener`).
+
+**Calls and tables.** A goal's call is its expression under the current bindings, with its variables numbered in the
+order they first occur (`pns_goal_call_finder`). Calls are interned, so goals that differ only in variable names share
+one table.
+
+- A goal of a tabled functor takes its turn through its table (`pns_answer_turn_taker`): its options are the table's
+  answers, which are generated facts.
+- A task's own goals are resolved through the program's rules, whatever their functor. This is what fills a table: each
+  solution of its task becomes an answer unless the table has it (`pns_answer_recorder`).
+- A tabled goal's rule candidates stay linked until its turn, so a goal that no rule matches is still an early conflict.
+- A tabled goal is resolved as a unit goal only when the one rule left is a fact (`pns_tabling_unit_goal_detector`).
+
+**Nogoods that expire.** A path can fail only because a table does not hold an answer yet. So each nogood keeps the
+table reads it rests on, each a table and how many answers it held (`pns_nogood_table_reads`). A nogood stands while
+every one of those tables still holds that many; after that `pns_current_nogood_finder` passes over it, and its path is
+searched again. The reads are gathered during conflict analysis by wrappers in the slots it already has.
+A called goal blames every binding its call was made from.
+
+**A solution stays blocked.** A solution blocks its decisions, and also each turn that was left with one option by a
+nogood that rests on a table (`pns_solution_steps_collector`). Otherwise that nogood's table growing would let the same
+solution be found again.
+
+**When the query is refuted.** The query is complete when its task has failed, every table that failure rests on has
+a failed task, and so on through their reads (`pns_query_completion_detector`). In such a set a new answer to any table
+would need a new answer from another first, so none can come. This is what ends left and mutual recursion.
+
+**Fairness.** An endless table would otherwise starve the rest of the search. Two parts prevent that:
+
+- `pns_sweeping_option_chooser`: every other visit to a turn on a table offers one option, sweeping from the oldest in
+  ever longer sweeps, so an open option is offered again and again however many follow it.
+- `pns_table_growth_reward`: a table's solution earns minus the number of answers the table holds, so a table that
+  keeps growing loses priority.
+
+**Limits.** A table solves its call without the rest of the query, so tabling a relation with endless answers, such as
+`nat(X)`, gives up the pruning the other goals would have done, and the query is never refuted. A table keeps each
+answer once however many proofs it has, so the number of times a query is solved can be lower than without tables.
