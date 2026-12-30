@@ -7,10 +7,47 @@
 #include <unordered_map>
 #include <vector>
 
+#include "infrastructure/dbuct_manifest.hpp"
+#include "infrastructure/value_table.hpp"
+#include "infrastructure/visits_table.hpp"
+
 #include "infrastructure/candidate_activator.hpp"
 #include "infrastructure/candidate_deactivator.hpp"
 #include "infrastructure/conflict_detector.hpp"
 #include "infrastructure/db.hpp"
+#include "infrastructure/elimination_router.hpp"
+#include "infrastructure/expr_pool.hpp"
+#include "infrastructure/expr_querier.hpp"
+#include "infrastructure/get_resolution_rule.hpp"
+#include "infrastructure/get_unit_resolution.hpp"
+#include "infrastructure/globalizer.hpp"
+#include "infrastructure/goal_activator.hpp"
+#include "infrastructure/goal_candidates_activator.hpp"
+#include "infrastructure/goal_candidates_deactivator.hpp"
+#include "infrastructure/goal_deactivator.hpp"
+#include "infrastructure/guide_matcher.hpp"
+#include "infrastructure/guided_goal_lister.hpp"
+#include "infrastructure/guides.hpp"
+#include "infrastructure/identical_term_checker.hpp"
+#include "infrastructure/initial_goal_activator.hpp"
+#include "infrastructure/initial_goal_exprs.hpp"
+#include "infrastructure/initial_goals_activator.hpp"
+#include "infrastructure/make_initial_goal_lineage.hpp"
+#include "infrastructure/mcts_root_tree_node.hpp"
+#include "infrastructure/normalizer.hpp"
+#include "infrastructure/pool_allocator.hpp"
+#include "infrastructure/querier.hpp"
+#include "infrastructure/ra_rule_id_set_factory.hpp"
+#include "infrastructure/resolver.hpp"
+#include "infrastructure/solution_detector.hpp"
+#include "infrastructure/solver_driver.hpp"
+#include "infrastructure/solver_frame_depth_tracker.hpp"
+#include "infrastructure/subgoals_activator.hpp"
+#include "infrastructure/tree_walker.hpp"
+#include "infrastructure/unifier.hpp"
+#include "infrastructure/unifier_factory.hpp"
+#include "infrastructure/unit_goal_detector.hpp"
+
 #include "infrastructure/dbuct_bind_map.hpp"
 #include "infrastructure/dbuct_bind_map_factory.hpp"
 #include "infrastructure/dbuct_candidate_frame_offsets.hpp"
@@ -20,38 +57,16 @@
 #include "infrastructure/dbuct_goal_candidate_rules.hpp"
 #include "infrastructure/dbuct_goal_exprs.hpp"
 #include "infrastructure/dbuct_mhu_elimination_generator.hpp"
-#include "infrastructure/dbuct_pns_gallium_reward.hpp"
-#include "infrastructure/dbuct_pns_retractor.hpp"
-#include "infrastructure/dbuct_pns_rule_chooser.hpp"
 #include "infrastructure/dbuct_unit_goals.hpp"
-#include "infrastructure/elimination_router.hpp"
-#include "infrastructure/expr_pool.hpp"
-#include "infrastructure/expr_querier.hpp"
-#include "infrastructure/functor_names.hpp"
-#include "infrastructure/get_resolution_rule.hpp"
-#include "infrastructure/get_unit_resolution.hpp"
-#include "infrastructure/globalizer.hpp"
-#include "infrastructure/goal_activator.hpp"
-#include "infrastructure/goal_candidates_activator.hpp"
-#include "infrastructure/goal_candidates_deactivator.hpp"
-#include "infrastructure/goal_deactivator.hpp"
-#include "infrastructure/guide_session.hpp"
-#include "infrastructure/guided_goal_chooser.hpp"
-#include "infrastructure/guided_rollout_chooser.hpp"
-#include "infrastructure/initial_goal_activator.hpp"
-#include "infrastructure/initial_goal_exprs.hpp"
-#include "infrastructure/initial_goals_activator.hpp"
-#include "infrastructure/injected_rollout_dbuct_manifest.hpp"
-#include "infrastructure/make_initial_goal_lineage.hpp"
-#include "infrastructure/mcts_root_tree_node.hpp"
-#include "infrastructure/normalizer.hpp"
+
+#include "infrastructure/pattern_matcher.hpp"
 #include "infrastructure/pns_active_goals.hpp"
 #include "infrastructure/pns_active_unit_goal_popper.hpp"
 #include "infrastructure/pns_base_read_recorder.hpp"
 #include "infrastructure/pns_binding_horizon.hpp"
 #include "infrastructure/pns_binding_log.hpp"
-#include "infrastructure/pns_binding_owners.hpp"
 #include "infrastructure/pns_cached_goal_chooser.hpp"
+#include "infrastructure/pns_binding_owners.hpp"
 #include "infrastructure/pns_candidate_counting_activator.hpp"
 #include "infrastructure/pns_clash_explainer.hpp"
 #include "infrastructure/pns_clash_recording_head_adder.hpp"
@@ -99,28 +114,13 @@
 #include "infrastructure/pns_turn_records.hpp"
 #include "infrastructure/pns_turn_taker.hpp"
 #include "infrastructure/pns_unit_first_goal_chooser.hpp"
-#include "infrastructure/pool_allocator.hpp"
-#include "infrastructure/querier.hpp"
-#include "infrastructure/ra_rule_id_set_factory.hpp"
-#include "infrastructure/random_rollout.hpp"
-#include "infrastructure/resolver.hpp"
-#include "infrastructure/solution_detector.hpp"
-#include "infrastructure/solver_driver.hpp"
-#include "infrastructure/solver_frame_depth_tracker.hpp"
-#include "infrastructure/solver_view_maker.hpp"
-#include "infrastructure/subgoals_activator.hpp"
-#include "infrastructure/tree_walker.hpp"
-#include "infrastructure/unifier.hpp"
-#include "infrastructure/unifier_factory.hpp"
-#include "infrastructure/unit_goal_detector.hpp"
-#include "infrastructure/value_table.hpp"
-#include "infrastructure/visits_table.hpp"
-#include "value_objects/guide_definition.hpp"
-#include "value_objects/mcts_choice.hpp"
 
-// Composition root of Berkelium: Gallium's search with a guide. The guide is asked first for the goal that takes a
-// turn, after unit goals and only where none was chosen before, and for the candidate that resolves it past DBUCT's
-// tree. Whatever it leaves is chosen as in Gallium: the most constrained goal, and a random candidate.
+#include "infrastructure/dbuct_pns_gallium_reward.hpp"
+#include "infrastructure/dbuct_pns_retractor.hpp"
+#include "infrastructure/dbuct_pns_rule_chooser.hpp"
+
+// Composition root of Berkelium: Gallium's search with guides. The goals that may take a turn are the ones matched by
+// the first guide that matches any, or all of them if none does; the most constrained of those takes it.
 struct dbuct_pns_berkelium_manifest {
     using shared_bind_map_t          = dbuct_bind_map<globalizer>;
     using binding_log_t              = pns_binding_log<globalizer>;
@@ -140,13 +140,7 @@ struct dbuct_pns_berkelium_manifest {
 
     using dbuct_visits_table_t       = monte_carlo::visits_table<mcts_tree_node_id, std::unordered_map>;
     using dbuct_value_table_t        = monte_carlo::value_table<mcts_tree_node_id, double, std::unordered_map>;
-    using solver_view_maker_t        = solver_view_maker<pns_active_goals, goal_exprs_t, shared_bind_map_t,
-                                                         goal_candidate_rules_t, db, functor_names>;
-    using random_rollout_t           = monte_carlo::random_rollout<mcts_choice, std::mt19937, std::vector<mcts_choice>,
-                                                                   std::vector<mcts_choice>>;
-    using guided_rollout_chooser_t   = guided_rollout_chooser<guide_session, solver_view_maker_t, pns_path_cursor,
-                                                              pns_goal_choice_cache, random_rollout_t>;
-    using dbuct_t                    = injected_rollout_dbuct_manifest<guided_rollout_chooser_t>;
+    using dbuct_t                    = dbuct_manifest;
 
     using representative_collector_t = pns_representative_collector<shared_bind_map_t, globalizer>;
     using shared_representatives_t   = pns_shared_representatives<goal_exprs_t, representative_collector_t>;
@@ -259,10 +253,12 @@ struct dbuct_pns_berkelium_manifest {
     using statistics_hub_t  = pns_goal_statistics_frame_hub<hub_t, hub_t,
                                                             pns_head_elimination_counts, pns_head_elimination_counts,
                                                             shared_representatives_t, shared_representatives_t>;
-    using goal_chooser_t    = pns_constrained_goal_chooser<pns_active_goals, pns_head_elimination_counts,
+    using identical_term_checker_t = identical_term_checker<shared_bind_map_t, globalizer>;
+    using pattern_matcher_t        = pattern_matcher<shared_bind_map_t, identical_term_checker_t>;
+    using guide_matcher_t          = guide_matcher<pns_active_goals, goal_exprs_t, pattern_matcher_t>;
+    using guided_goal_lister_t     = guided_goal_lister<pns_active_goals, guides, guide_matcher_t>;
+    using goal_chooser_t    = pns_constrained_goal_chooser<guided_goal_lister_t, pns_head_elimination_counts,
                                                            shared_degree_finder_t>;
-    using guided_goal_chooser_t = guided_goal_chooser<guide_session, solver_view_maker_t, pns_active_goals,
-                                                      goal_chooser_t>;
     using nogood_child_finder_t = pns_nogood_child_finder<goal_candidate_rules_t, pns_lineage_pool, pns_path_cursor,
                                                           pns_path_pool, pns_nogood_store>;
     using nogood_filter_t   = pns_nogood_filter<nogood_child_finder_t, mhu_t, candidate_deactivator_t,
@@ -272,7 +268,7 @@ struct dbuct_pns_berkelium_manifest {
                                                 pns_frontier_budget, pns_path_cursor>;
     using rule_chooser_t    = dbuct_pns_rule_chooser<typename dbuct_t::chooser_t>;
     using unit_goal_popper_t = pns_active_unit_goal_popper<unit_goals_t, pns_active_goals>;
-    using unit_first_goal_chooser_t = pns_unit_first_goal_chooser<unit_goal_popper_t, guided_goal_chooser_t>;
+    using unit_first_goal_chooser_t = pns_unit_first_goal_chooser<unit_goal_popper_t, goal_chooser_t>;
     using cached_goal_chooser_t = pns_cached_goal_chooser<pns_path_cursor, pns_goal_choice_cache,
                                                           unit_first_goal_chooser_t, pns_goal_choice_cache>;
     using turn_taker_t      = pns_turn_taker<nogood_filter_t, conflict_goal_recorder_t, statistics_hub_t,
@@ -305,8 +301,7 @@ struct dbuct_pns_berkelium_manifest {
         uint32_t random_seed,
         double exploration_constant,
         double grant_k,
-        const functor_names& names,
-        const guide_definition& guide);
+        const guides& guides_in_order);
 
     globalizer                     globalizer_;
     shared_bind_map_t              shared_bind_map_;
@@ -351,11 +346,7 @@ struct dbuct_pns_berkelium_manifest {
     mhu_t                          mhu_;
     hub_t                          hub_;
     statistics_hub_t               statistics_hub_;
-    solver_view_maker_t            solver_view_maker_;
-    guide_session                  guide_session_;
     std::mt19937                   rng_;
-    random_rollout_t               random_rollout_;
-    guided_rollout_chooser_t       guided_rollout_chooser_;
     dbuct_visits_table_t           dbuct_visits_table_;
     dbuct_value_table_t            dbuct_value_table_;
     mcts_root_tree_node            mcts_root_tree_node_;
@@ -400,8 +391,11 @@ struct dbuct_pns_berkelium_manifest {
     pinning_interner_t             pinning_interner_;
     path_advancer_t                path_advancer_;
     rule_chooser_t                 rule_chooser_;
+    identical_term_checker_t       identical_term_checker_;
+    pattern_matcher_t              pattern_matcher_;
+    guide_matcher_t                guide_matcher_;
+    guided_goal_lister_t           guided_goal_lister_;
     goal_chooser_t                 goal_chooser_;
-    guided_goal_chooser_t          guided_goal_chooser_;
     unit_goal_popper_t             unit_goal_popper_;
     unit_first_goal_chooser_t      unit_first_goal_chooser_;
     cached_goal_chooser_t          cached_goal_chooser_;

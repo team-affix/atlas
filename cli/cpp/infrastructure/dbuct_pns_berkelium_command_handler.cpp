@@ -1,8 +1,7 @@
 #include "infrastructure/dbuct_pns_berkelium_command_handler.hpp"
-#include "infrastructure/guide_definition_maker.hpp"
-#include "infrastructure/silent_guide.hpp"
 #include "parser/hpp/import_database_from_file.hpp"
 #include "parser/hpp/import_goals_from_string.hpp"
+#include "parser/hpp/import_guides_from_file.hpp"
 #include <iostream>
 
 dbuct_pns_berkelium_command_handler::dbuct_pns_berkelium_command_handler(
@@ -12,7 +11,7 @@ dbuct_pns_berkelium_command_handler::dbuct_pns_berkelium_command_handler(
     uint32_t seed,
     double exploration_constant,
     double grant_k,
-    const std::optional<std::string>& guide_path,
+    const std::vector<std::string>& guide_paths,
     size_t sim_progress_interval)
     : var_names_()
     , print_var_()
@@ -26,7 +25,7 @@ dbuct_pns_berkelium_command_handler::dbuct_pns_berkelium_command_handler(
     , database_()
     , initial_goals_()
     , var_name_to_idx_()
-    , guide_loader_()
+    , guides_()
     , runtime_()
     , clock_()
     , solve_timer_(clock_)
@@ -46,17 +45,18 @@ dbuct_pns_berkelium_command_handler::dbuct_pns_berkelium_command_handler(
     var_name_to_idx_ = import_goals_from_string(
         goals_str, parse_pool_.value(), parse_pool_.value(), parse_var_seq_, initial_goals_, functor_map_,
         next_functor_id_);
+    for (const std::string& guide_path : guide_paths)
+        import_guides_from_file(
+            guide_path, parse_pool_.value(), parse_pool_.value(), guides_, functor_map_, next_functor_id_);
     const uint32_t initial_frame_offset = parse_var_seq_.peek();
     for (const auto& [name, idx] : var_name_to_idx_)
         var_names_.set_name(idx, name);
     for (const auto& [name, id] : functor_map_)
         functor_names_.set_name(id, name);
 
-    const guide_definition guide = guide_path.has_value() ? guide_loader_.load(guide_path.value())
-                                                          : guide_definition_maker<silent_guide>{}.make();
     runtime_.emplace(
         database_, initial_goals_, initial_frame_offset, frontier_budget, seed, exploration_constant, grant_k,
-        functor_names_, guide);
+        guides_);
     print_progress_.set_runtime(runtime_.value());
 }
 

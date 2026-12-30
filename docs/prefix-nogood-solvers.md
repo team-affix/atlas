@@ -4,7 +4,7 @@
 memory trimmed below each nogood (see [Trimming](#trimming-uranium)). `dbuct-pns-plutonium` is Uranium with its path
 nodes and DBUCT tree kept in a file and paged out over a memory budget (see [Paging](#paging-plutonium)).
 `dbuct-pns-curium` is Gallium with tables of answers shared between goals (see [Tabling](#tabling-curium)).
-`dbuct-pns-berkelium` is Gallium with a guide, a shared library that steers it (see [Guides](#guides-berkelium)).
+`dbuct-pns-berkelium` is Gallium with guide files, which say which goals to take first (see [Guides](#guides-berkelium)).
 
 PNS is a class of sim-based solvers. Each member is a `<name>_manifest` + `<name>_runtime` and a CLI subcommand, like
 the other sim solvers. Shared infrastructure uses the `pns_` prefix. Glue to DBUCT uses `dbuct_pns_`. Gallium's own
@@ -397,38 +397,35 @@ answer once however many proofs it has, so the number of times a query is solved
 
 ## Guides (Berkelium)
 
-`dbuct-pns-berkelium` runs Gallium's search with a guide: a shared library (`.so`), loaded when the run starts, that
-holds the strategy for one domain. The guide decides only the order of the search. DBUCT, nogoods, budgets and
-solutions stay with the solver, so a bad guide makes the search slower but never makes an answer wrong. Without a guide
-(`silent_guide`), it chooses as Gallium does.
+`dbuct-pns-berkelium` runs Gallium's search with guide files. A guide says which goal to take next in some situation. It
+never says how to resolve it: rules are chosen by DBUCT and the rollout as in Gallium. Every goal has to be solved
+sooner or later, so guides change how long the search takes but not its answers. Without guides, this is Gallium.
 
-**What a guide is asked.** Either answer can be `std::nullopt`, which leaves the choice to the solver.
-
-- `try_choose_goal`: which active goal takes the next turn (`guided_goal_chooser`). The order is a pending unit goal,
-  then the guide, then Gallium's most constrained goal. It is asked only on a miss in the goal choice cache, so the goal
-  at a path stays fixed whatever the guide would say later, and a guide need not be deterministic.
-- `try_choose_candidate`: which candidate resolves that goal, only in a rollout (`guided_rollout_chooser`). The order is
-  the guide, then a random candidate. Within the tree DBUCT chooses and gives every option its turn, so a candidate the
-  guide never takes is still tried. Nogoods are filtered out before the guide sees the candidates.
-
-A goal that is not active, or a candidate that was not offered, is an error that ends the run.
-
-**What a guide can read.** Each question comes with a `solver_view`: the active goals, a goal's expression, what a
-term is bound to, a goal's candidates, a rule, and a functor's name. It is a struct of function pointers with one shape
-for every solver, since a guide is compiled without knowing which solver will load it. `solver_view_maker` fills it with
-its own static functions, which forward to the solver's stores. A guide is not asked at every step, so it reads where
-the search is from the view and keeps only what it has learned.
-
-**Writing one.** A guide is a struct with a default constructor and the two functions, exported with
-`ATLAS_GUIDE(type)` from `infrastructure/guide_definition_maker.hpp`. Each run makes its own (`guide_session`), so its
-members are its state for that run. `term_pattern_matcher` matches a goal one way against a pattern, which tells what is
-already known of it without binding anything. `cli/examples/arithmetic/guide.cpp` is an example, built by `make guides`
-into `build/guides/arithmetic.so`. To build one elsewhere, from the repository root:
+**Guide files.** Each line is one guide: the goal to take, then optionally a bar and the goals that must be there too.
 
 ```
-g++ -std=c++20 -O3 -shared -fPIC -I. -Icore/hpp my_guide.cpp -o my_guide.so
+add(suc(X), Y, Z).                    % take an add whose first number is known
+add(suc(X), Y, Z) | add(X, Y, W).     % the same, but only next to an add of X and Y
 ```
 
-**Versions.** A guide shares C++ types with Atlas, so both need the same headers and a compatible compiler.
-`guide_loader` refuses a guide whose `k_guide_version` differs. Raise it whenever `solver_view`, `guide_definition` or a
-type they use changes. A guide is native code in the solver's process: load only guides you trust.
+`--guide PATH` reads a file, and can be repeated. The files are joined in the order given into one list, and in guides,
+unlike in rules, order matters. `cli/examples/arithmetic/arithmetic.guide` is an example. Guide files share the grammar
+of `.chc` files (`CHC.g4`, rule `guides`).
+
+**Which goal is taken.** A pending unit goal comes first. Otherwise the first guide that matches any goal decides
+(`guided_goal_lister`): of the goals it matches, the most constrained one takes the turn. If no guide matches, the most
+constrained of all the goals does. Guides are asked only on a miss in the goal choice cache, so the goal at a path stays
+fixed.
+
+**When a guide matches** (`guide_matcher`, `pattern_matcher`, `identical_term_checker`).
+
+- Matching is one way and under the current bindings: only the guide's variables are filled in. `add(suc(X), Y, Z)` does
+  not match an `add` whose first number is still unknown.
+- A variable used twice must stand for the same term in both places. Two different unbound variables are not the same.
+- Each companion needs an active goal of its own, other than the goal to take.
+- A predicate that the problem does not have matches nothing, without an error.
+
+**Writing one.** A goal that no guide matches waits until no guide matches anything. So list what is worth doing early,
+and leave out what should wait: `add(X, Y, Z).` would take every `add`, also one with nothing known yet, before all the
+goals that are not listed. Each companion is looked for among all the active goals, so guides with several companions
+cost more when many goals are active.

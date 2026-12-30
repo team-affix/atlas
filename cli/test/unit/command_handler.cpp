@@ -46,9 +46,8 @@ using ::testing::Ge;
 using ::testing::HasSubstr;
 using ::testing::Not;
 
-// Built from cli/examples/arithmetic/guide.cpp along with this test binary. It has no opinion on the other examples
-// beyond the order of their goals.
-const std::string kArithmeticGuide = "build/guides/arithmetic.so";
+// It matches goals of the arithmetic example only. On the others it does nothing.
+const std::vector<std::string> kGuides = {"cli/examples/arithmetic/arithmetic.guide"};
 
 enum class cli_solver_kind {
     basic,
@@ -360,13 +359,13 @@ void construct_handler(const std::string& file, const std::string& goal, size_t 
         case cli_solver_kind::dbuct_pns_berkelium:
             dbuct_pns_berkelium_command_handler(
                 file, goal, max_res, CommandHandlerParamTest::kSeed,
-                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, std::nullopt,
+                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, {},
                 CommandHandlerParamTest::kSimProgressInterval);
             break;
         case cli_solver_kind::dbuct_pns_berkelium_guided:
             dbuct_pns_berkelium_command_handler(
                 file, goal, max_res, CommandHandlerParamTest::kSeed,
-                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, kArithmeticGuide,
+                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, kGuides,
                 CommandHandlerParamTest::kSimProgressInterval);
             break;
     }
@@ -569,13 +568,13 @@ std::string run_handler_capture(
         case cli_solver_kind::dbuct_pns_berkelium:
             dbuct_pns_berkelium_command_handler(
                 file, goal, max_resolutions, CommandHandlerParamTest::kSeed,
-                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, std::nullopt,
+                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, {},
                 CommandHandlerParamTest::kSimProgressInterval)();
             break;
         case cli_solver_kind::dbuct_pns_berkelium_guided:
             dbuct_pns_berkelium_command_handler(
                 file, goal, max_resolutions, CommandHandlerParamTest::kSeed,
-                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, kArithmeticGuide,
+                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, kGuides,
                 CommandHandlerParamTest::kSimProgressInterval)();
             break;
     }
@@ -752,7 +751,7 @@ TEST(BerkeliumCommandHandlerTest, AMissingGuideThrowsOnConstruction) {
         dbuct_pns_berkelium_command_handler(
             "cli/examples/arithmetic/db.chc", "nat(X)", CommandHandlerParamTest::kMaxResolutions,
             CommandHandlerParamTest::kSeed, CommandHandlerParamTest::kExplorationConstant,
-            CommandHandlerParamTest::kGrantK, "build/guides/missing.so",
+            CommandHandlerParamTest::kGrantK, std::vector<std::string>{"cli/examples/arithmetic/missing.guide"},
             CommandHandlerParamTest::kSimProgressInterval),
         std::runtime_error);
 }

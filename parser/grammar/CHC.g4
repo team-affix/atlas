@@ -9,6 +9,14 @@ clause
     | expr ':-' body '.'
     ;
 
+guides
+    : guide* EOF
+    ;
+
+guide
+    : expr ('|' body)? '.'
+    ;
+
 body
     : expr (',' expr)*
     ;

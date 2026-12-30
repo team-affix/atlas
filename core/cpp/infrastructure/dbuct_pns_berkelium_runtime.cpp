@@ -10,10 +10,9 @@ dbuct_pns_berkelium_runtime::dbuct_pns_berkelium_runtime(
     uint32_t random_seed,
     double exploration_constant,
     double grant_k,
-    const functor_names& names,
-    const guide_definition& guide)
+    const guides& guides_in_order)
     : manifest_(database, goals, initial_frame_offset, frontier_budget, random_seed, exploration_constant, grant_k,
-                names, guide) {}
+                guides_in_order) {}
 
 bool dbuct_pns_berkelium_runtime::next() {
     return manifest_.driver_.next();

@@ -1,0 +1,2 @@
+% an addition whose first number is known, next to one that needs its result
+add(suc(X), Y, Z) | add(X, Y, W).

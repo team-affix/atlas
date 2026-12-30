@@ -171,8 +171,7 @@ no overloads, no default args, no default member initializers. Paired operations
   composition), `dbuct_pns_uranium_` (Uranium's composition: Gallium plus trimming below nogoods),
   `dbuct_pns_plutonium_` (Plutonium's composition: Uranium over file-backed, paged path and tree stores),
   `dbuct_pns_curium_` (Curium's composition: Gallium plus tables of answers shared between goals),
-  `dbuct_pns_berkelium_` (Berkelium's composition: Gallium plus a guide, a `.so` that steers it; guides are built from
-  `cli/examples/*/guide.cpp` by `make guides`, and the ones the core tests load from `core/test_guides/`).
+  `dbuct_pns_berkelium_` (Berkelium's composition: Gallium plus guide files, which say which goals to take first).
 
 ## PUD-specific decisions (from docs/pud-solver-architecture.md)
 

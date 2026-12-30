@@ -8,8 +8,7 @@ dbuct_pns_berkelium_manifest::dbuct_pns_berkelium_manifest(
     uint32_t random_seed,
     double exploration_constant,
     double grant_k,
-    const functor_names& names,
-    const guide_definition& guide)
+    const guides& guides_in_order)
     : globalizer_()
     , shared_bind_map_(globalizer_)
     , binding_log_(globalizer_)
@@ -76,17 +75,13 @@ dbuct_pns_berkelium_manifest::dbuct_pns_berkelium_manifest(
            path_cursor_, path_cursor_)
     , statistics_hub_(hub_, hub_, head_elimination_counts_, head_elimination_counts_, shared_representatives_,
                       shared_representatives_)
-    , solver_view_maker_(active_goals_, goal_exprs_, shared_bind_map_, goal_candidate_rules_, database, names)
-    , guide_session_(guide)
     , rng_(random_seed)
-    , random_rollout_(rng_)
-    , guided_rollout_chooser_(guide_session_, solver_view_maker_, path_cursor_, goal_choice_cache_, random_rollout_)
     , dbuct_visits_table_()
     , dbuct_value_table_()
     , mcts_root_tree_node_()
     , dbuct_(dbuct_visits_table_, dbuct_visits_table_,
              dbuct_value_table_, dbuct_value_table_,
-             guided_rollout_chooser_, exploration_constant, grant_k,
+             rng_, exploration_constant, grant_k,
              mcts_root_tree_node_.get_mcts_root_node())
     , clash_recording_head_adder_(mhu_, path_cursor_, goal_clashes_)
     , get_resolution_rule_(database)
@@ -137,10 +132,13 @@ dbuct_pns_berkelium_manifest::dbuct_pns_berkelium_manifest(
     , pinning_interner_(lineage_pool_, path_pool_)
     , path_advancer_(path_cursor_, path_pool_, pinning_interner_, frontier_budget_, path_cursor_)
     , rule_chooser_(dbuct_.chooser)
-    , goal_chooser_(active_goals_, head_elimination_counts_, shared_degree_finder_)
-    , guided_goal_chooser_(guide_session_, solver_view_maker_, active_goals_, goal_chooser_)
+    , identical_term_checker_(shared_bind_map_, globalizer_)
+    , pattern_matcher_(shared_bind_map_, identical_term_checker_)
+    , guide_matcher_(active_goals_, goal_exprs_, pattern_matcher_)
+    , guided_goal_lister_(active_goals_, guides_in_order, guide_matcher_)
+    , goal_chooser_(guided_goal_lister_, head_elimination_counts_, shared_degree_finder_)
     , unit_goal_popper_(unit_goals_, active_goals_)
-    , unit_first_goal_chooser_(unit_goal_popper_, guided_goal_chooser_)
+    , unit_first_goal_chooser_(unit_goal_popper_, goal_chooser_)
     , cached_goal_chooser_(path_cursor_, goal_choice_cache_, unit_first_goal_chooser_, goal_choice_cache_)
     , turn_taker_(nogood_filter_, conflict_goal_recorder_, statistics_hub_, goal_candidate_rules_,
                   lineage_pool_, rule_chooser_, path_advancer_, decision_counter_, solver_frame_depth_tracker_,

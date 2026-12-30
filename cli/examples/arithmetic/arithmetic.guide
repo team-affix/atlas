@@ -1,0 +1,14 @@
+% Goals of db.chc to take first. Pass it with --guide cli/examples/arithmetic/arithmetic.guide.
+%
+% These predicates recurse on one of their numbers, so they end once that number is known and can go on forever before
+% it is. Each line takes one that is ready. The ones that are not ready match no line, so they wait.
+
+add(zero, _, _).
+add(suc(_), _, _).
+add(_, _, zero).
+add(_, _, suc(_)).
+
+mul(zero, _, _).
+mul(suc(_), _, _).
+
+lt(_, suc(_)).

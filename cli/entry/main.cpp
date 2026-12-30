@@ -646,14 +646,13 @@ int main(int argc, char** argv) {
         uint32_t seed                 = 0;
         std::optional<double> exploration_constant;
         double grant_k = dbuct_pns_berkelium_runtime::k_default_grant_k;
-        std::optional<std::string> guide_path;
+        std::vector<std::string> guide_paths;
         size_t sim_progress_interval  = 1000;
     } dbuct_pns_berkelium_opts;
 
     auto* dbuct_pns_berkelium_sub = app.add_subcommand(
         "dbuct-pns-berkelium",
-        "Run Berkelium: Gallium's search with a guide, a shared library that can choose the next goal, and the rule for it "
-        "past the search tree");
+        "Run Berkelium: Gallium's search with guide files, which say which goals to take first");
     dbuct_pns_berkelium_sub->add_option("file", dbuct_pns_berkelium_opts.file, "CHC input file")->required();
     dbuct_pns_berkelium_sub->add_option("-g,--goal", dbuct_pns_berkelium_opts.goals_str, "Goal body string, e.g. \"p(X), q(X)\"")->required();
     dbuct_pns_berkelium_sub->add_option("--budget", dbuct_pns_berkelium_opts.budget,
@@ -663,8 +662,9 @@ int main(int argc, char** argv) {
                           "MCTS exploration constant (default: the budget)");
     dbuct_pns_berkelium_sub->add_option("--grant-k", dbuct_pns_berkelium_opts.grant_k,
                           "DBUCT visit-proportional grant k (grant = 1 + k * visits; larger camps longer)");
-    dbuct_pns_berkelium_sub->add_option("--guide", dbuct_pns_berkelium_opts.guide_path,
-                          "Guide to use, a shared library (.so) made with ATLAS_GUIDE (default: no guide)");
+    dbuct_pns_berkelium_sub->add_option("--guide", dbuct_pns_berkelium_opts.guide_paths,
+                          "Guide file to use; repeat it for more, asked in the order given (default: none)")
+        ->allow_extra_args(false);
     dbuct_pns_berkelium_sub->add_option("--sim-progress-interval", dbuct_pns_berkelium_opts.sim_progress_interval,
                           "Print sim progress every N sims (0 disables)");
     dbuct_pns_berkelium_sub->callback([&]() {
@@ -674,7 +674,7 @@ int main(int argc, char** argv) {
                                                   ? dbuct_pns_berkelium_opts.exploration_constant.value()
                                                   : static_cast<double>(dbuct_pns_berkelium_opts.budget),
                                               dbuct_pns_berkelium_opts.grant_k,
-                                              dbuct_pns_berkelium_opts.guide_path,
+                                              dbuct_pns_berkelium_opts.guide_paths,
                                               dbuct_pns_berkelium_opts.sim_progress_interval);
         h();
     });

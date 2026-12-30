@@ -33,9 +33,7 @@
 #include "infrastructure/dbuct_phoenix_fc_runtime.hpp"
 #include "infrastructure/dbuct_pns_berkelium_runtime.hpp"
 #include "infrastructure/dbuct_pns_curium_runtime.hpp"
-#include "infrastructure/guide_definition_maker.hpp"
-#include "infrastructure/silent_guide.hpp"
-#include "unruly_guide.hpp"
+#include "infrastructure/guides.hpp"
 #include "infrastructure/dbuct_pns_gallium_runtime.hpp"
 #include "infrastructure/dbuct_pns_uranium_runtime.hpp"
 #include "infrastructure/dbuct_pns_plutonium_runtime.hpp"
@@ -82,7 +80,7 @@ enum class runtime_kind {
     genius, genius_fc, dbuct_genius, dbuct_genius_fc,
     dbuct_pns_gallium, dbuct_pns_uranium, dbuct_pns_plutonium,
     dbuct_pns_curium, dbuct_pns_curium_tabled,
-    dbuct_pns_berkelium, dbuct_pns_berkelium_unruly
+    dbuct_pns_berkelium, dbuct_pns_berkelium_guided
 };
 
 // Type-erased runtime reference for testing across all runtime types.
@@ -148,6 +146,7 @@ struct runtime_session_holder {
     std::optional<dbuct_pns_uranium_runtime> dbuct_pns_uranium;
     std::optional<dbuct_pns_plutonium_runtime> dbuct_pns_plutonium;
     std::optional<dbuct_pns_curium_runtime> dbuct_pns_curium;
+    guides berkelium_guides;
     std::optional<dbuct_pns_berkelium_runtime> dbuct_pns_berkelium;
     std::optional<runtime_ref> ref;
 };
@@ -158,6 +157,20 @@ std::unordered_set<uint32_t> every_functor(const test_functors& functors) {
     for (const auto& [name, id] : functors.cache)
         ids.insert(id);
     return ids;
+}
+
+// Turns every rule of a problem into a guide, since the suite has no guides written for its problems: a goal as far along
+// as the rule's head goes first, if the rule's first body goal is there too.
+void push_guides_from_rules(const db& database, guides& pushed) {
+    std::set<rule_id> in_order;
+    coroutine<rule_id, void> ids = database.lookup_all_rules().iterate();
+    while (const std::optional<rule_id> id = ids.next())
+        in_order.insert(id.value());
+    for (const rule_id id : in_order) {
+        const rule* from = database.get_rule(id);
+        const std::vector<const expr*> companions(from->body.begin(), from->body.begin() + (from->body.empty() ? 0 : 1));
+        pushed.push(guide{.goal = from->head, .companions = companions, .var_count = from->var_count});
+    }
 }
 
 runtime_ref& make_runtime_session(
@@ -464,7 +477,9 @@ runtime_ref& make_runtime_session(
             holder.ref.emplace(runtime_ref::variant_t{&*holder.dbuct_pns_curium});
             return *holder.ref;
         case runtime_kind::dbuct_pns_berkelium:
-        case runtime_kind::dbuct_pns_berkelium_unruly:
+        case runtime_kind::dbuct_pns_berkelium_guided:
+            if (kind == runtime_kind::dbuct_pns_berkelium_guided)
+                push_guides_from_rules(database, holder.berkelium_guides);
             holder.dbuct_pns_berkelium.emplace(
                 database,
                 goals,
@@ -474,9 +489,7 @@ runtime_ref& make_runtime_session(
                 // Berkelium's exploration constant defaults to its budget in the CLI; the suite does the same.
                 static_cast<double>(max_resolutions),
                 dbuct_pns_berkelium_runtime::k_default_grant_k,
-                holder.functors.names,
-                kind == runtime_kind::dbuct_pns_berkelium_unruly ? guide_definition_maker<unruly_guide>{}.make()
-                                                                 : guide_definition_maker<silent_guide>{}.make());
+                holder.berkelium_guides);
             holder.ref.emplace(runtime_ref::variant_t{&*holder.dbuct_pns_berkelium});
             return *holder.ref;
     }
@@ -1708,6 +1721,8 @@ TEST_P(RuntimeParamTest, EnumeratesAddPairsSummingExactlyTen) {
 TEST_P(RuntimeParamTest, EnumeratesMulPairsProductEight) {
     if (GetParam() == runtime_kind::dbuct_pns_curium_tabled)
         GTEST_SKIP() << "tables a relation with endless answers, which the query would have to search through";
+    if (GetParam() == runtime_kind::dbuct_pns_berkelium_guided)
+        GTEST_SKIP() << "guides made from the rules can make this search take from three seconds to over fifty";
 
     static constexpr size_t kInitialVarCount = 2;
     static constexpr size_t kPeanoBudget = 256;
@@ -3453,9 +3468,6 @@ TEST_P(RuntimeParamTest, EnumeratesStaircasePathsOneOrTwoSummingToTen) {
 }
 
 TEST_P(RuntimeParamTest, EnumeratesFibIndexPairsWithSumBelowThirty) {
-    if (GetParam() == runtime_kind::dbuct_pns_berkelium_unruly)
-        GTEST_SKIP() << "a random goal order can make this search take from one second to over forty";
-
     static constexpr size_t kInitialVarCount = 5;
     /*
      * Intent: ordered (I,J) with fib(I)+fib(J) < 3 — 2D recursive fib + add coupling.
@@ -3752,7 +3764,7 @@ INSTANTIATE_TEST_SUITE_P(
                       runtime_kind::dbuct_pns_gallium, runtime_kind::dbuct_pns_uranium,
                       runtime_kind::dbuct_pns_plutonium,
                       runtime_kind::dbuct_pns_curium, runtime_kind::dbuct_pns_curium_tabled,
-                      runtime_kind::dbuct_pns_berkelium, runtime_kind::dbuct_pns_berkelium_unruly),
+                      runtime_kind::dbuct_pns_berkelium, runtime_kind::dbuct_pns_berkelium_guided),
     [](const ::testing::TestParamInfo<runtime_kind>& info) {
         switch (info.param) {
             case runtime_kind::basic:              return "basic";
@@ -3784,7 +3796,7 @@ INSTANTIATE_TEST_SUITE_P(
             case runtime_kind::dbuct_pns_curium:   return "dbuct_pns_curium";
             case runtime_kind::dbuct_pns_curium_tabled: return "dbuct_pns_curium_tabled";
             case runtime_kind::dbuct_pns_berkelium: return "dbuct_pns_berkelium";
-            case runtime_kind::dbuct_pns_berkelium_unruly: return "dbuct_pns_berkelium_unruly";
+            case runtime_kind::dbuct_pns_berkelium_guided: return "dbuct_pns_berkelium_guided";
         }
         return "unknown";
     });

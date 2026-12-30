@@ -5,16 +5,14 @@
 #include <cstdint>
 #include "infrastructure/db.hpp"
 #include "infrastructure/dbuct_pns_berkelium_manifest.hpp"
-#include "infrastructure/functor_names.hpp"
+#include "infrastructure/guides.hpp"
 #include "infrastructure/initial_goal_exprs.hpp"
-#include "value_objects/guide_definition.hpp"
 #include "value_objects/lemma.hpp"
 
 // Berkelium's session API. next() runs one episode; after it, solved() says whether the goals were solved and
 // normalize() reads the bindings. frontier_budget is how many new path nodes one episode may make. grant_k is DBUCT's
-// visit-proportional grant coefficient (grant = 1 + k * visits; larger camps longer). names are the functors' names,
-// for the guide. They must outlive the runtime, and so must the library the guide came from. A run without a guide
-// takes silent_guide's definition.
+// visit-proportional grant coefficient (grant = 1 + k * visits; larger camps longer). guides_in_order say which goals
+// to take first, the first guide foremost; with none, this is Gallium. They must outlive the runtime.
 struct dbuct_pns_berkelium_runtime {
     static constexpr double k_default_grant_k = 0.1;
 
@@ -26,8 +24,7 @@ struct dbuct_pns_berkelium_runtime {
         uint32_t random_seed,
         double exploration_constant,
         double grant_k,
-        const functor_names& names,
-        const guide_definition& guide);
+        const guides& guides_in_order);
 
     bool next();
     bool solved() const;
