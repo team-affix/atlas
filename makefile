@@ -200,15 +200,22 @@ CLI_DEP            = $(CLI_OBJ:.o=.d)
 CLI_DEBUG_DEP      = $(CLI_DEBUG_OBJ:.o=.d)
 CLI_DEBUG_FAST_DEP = $(CLI_DEBUG_FAST_OBJ:.o=.d)
 
+# Guides: shared libraries that Berkelium loads at run time. cli/examples/<name>/guide.cpp builds
+# build/guides/<name>.so. core/test_guides/ holds the libraries the core tests load; it sits outside core/test/ so that
+# they are not linked into the test binary.
+GUIDE_CXXFLAGS = $(RELEASE_CXXFLAGS) -shared -fPIC
+GUIDE_SO       = $(patsubst cli/examples/%/guide.cpp, build/guides/%.so, $(wildcard cli/examples/*/guide.cpp))
+TEST_GUIDE_SO  = $(patsubst core/test_guides/%.cpp, build/test_guides/%.so, $(wildcard core/test_guides/*.cpp))
+
 # ==============================================================================
 # User-facing targets
 # ==============================================================================
 
 .PHONY: all core core_debug core_debug_fast parser parser_debug parser_debug_fast \
-        cli cli_debug cli_debug_fast atlas atlas_profile clean run_tests
+        cli cli_debug cli_debug_fast atlas atlas_profile guides clean run_tests
 
 all: core core_debug core_debug_fast parser parser_debug parser_debug_fast \
-     cli cli_debug cli_debug_fast atlas
+     cli cli_debug cli_debug_fast atlas guides
 
 core: $(CORE_LIB)
 
@@ -275,6 +282,8 @@ atlas_profile: $(CORE_PROFILE_LIB)
 	    -L$(ANTLR4_LIB) -lantlr4-runtime \
 	    -o $(ATLAS_PROFILE_BIN)
 
+guides: $(GUIDE_SO)
+
 clean:
 	rm -rf build
 	rm -rf parser/generated
@@ -331,12 +340,12 @@ $(CLI_PROFILE_LIB): $(CLI_PROFILE_OBJ) | build
 # Binary link rules
 # ==============================================================================
 
-$(CORE_DEBUG_BIN): $(CORE_DEBUG_LIB) $(CORE_DEBUG_BIN_OBJ) | build
+$(CORE_DEBUG_BIN): $(CORE_DEBUG_LIB) $(CORE_DEBUG_BIN_OBJ) $(TEST_GUIDE_SO) | build
 	$(CXX) $(CXXFLAGS) -o $@ \
 	    $(CORE_DEBUG_BIN_OBJ) \
 	    -Lbuild -latlas_core_debug -lpthread
 
-$(CORE_DEBUG_FAST_BIN): $(CORE_DEBUG_FAST_LIB) $(CORE_DEBUG_FAST_BIN_OBJ) | build
+$(CORE_DEBUG_FAST_BIN): $(CORE_DEBUG_FAST_LIB) $(CORE_DEBUG_FAST_BIN_OBJ) $(TEST_GUIDE_SO) | build
 	$(CXX) $(CXXFLAGS) -o $@ \
 	    $(CORE_DEBUG_FAST_BIN_OBJ) \
 	    -Lbuild -latlas_core_debug_fast -lpthread
@@ -353,13 +362,13 @@ $(PARSER_DEBUG_FAST_BIN): $(PARSER_DEBUG_FAST_LIB) $(CORE_DEBUG_FAST_LIB) $(PARS
 	    -Lbuild -latlas_parser_debug_fast -latlas_core_debug_fast \
 	    -L$(ANTLR4_LIB) -lantlr4-runtime -lpthread
 
-$(CLI_DEBUG_BIN): $(CLI_DEBUG_LIB) $(PARSER_DEBUG_LIB) $(CORE_DEBUG_LIB) $(CLI_DEBUG_BIN_OBJ) | build
+$(CLI_DEBUG_BIN): $(CLI_DEBUG_LIB) $(PARSER_DEBUG_LIB) $(CORE_DEBUG_LIB) $(CLI_DEBUG_BIN_OBJ) $(GUIDE_SO) | build
 	$(CXX) $(CXXFLAGS) -o $@ \
 	    $(CLI_DEBUG_BIN_OBJ) \
 	    -Lbuild -latlas_cli_debug -latlas_parser_debug -latlas_core_debug \
 	    -L$(ANTLR4_LIB) -lantlr4-runtime -lpthread
 
-$(CLI_DEBUG_FAST_BIN): $(CLI_DEBUG_FAST_LIB) $(PARSER_DEBUG_FAST_LIB) $(CORE_DEBUG_FAST_LIB) $(CLI_DEBUG_FAST_BIN_OBJ) | build
+$(CLI_DEBUG_FAST_BIN): $(CLI_DEBUG_FAST_LIB) $(PARSER_DEBUG_FAST_LIB) $(CORE_DEBUG_FAST_LIB) $(CLI_DEBUG_FAST_BIN_OBJ) $(GUIDE_SO) | build
 	$(CXX) $(CXXFLAGS) -o $@ \
 	    $(CLI_DEBUG_FAST_BIN_OBJ) \
 	    -Lbuild -latlas_cli_debug_fast -latlas_parser_debug_fast -latlas_core_debug_fast \
@@ -481,6 +490,14 @@ build/obj/cli_debug_fast_test/gmock-all.o: $(GMOCK_ALL_CC) | build/obj/cli_debug
 	mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) $(CLI_DEBUG_FAST_TEST_CXXFLAGS) -c $< -o $@
 
+# --- guides ---
+
+build/guides/%.so: cli/examples/%/guide.cpp | build/guides
+	$(CXX) $(CXXFLAGS) $(GUIDE_CXXFLAGS) $< -o $@
+
+build/test_guides/%.so: core/test_guides/%.cpp | build/test_guides
+	$(CXX) $(CXXFLAGS) $(GUIDE_CXXFLAGS) $< -o $@
+
 # --- parser (release | debug | debug_fast) ---
 
 build/obj/parser/%.o: parser/generated/%.cpp | parser/generated build/obj/parser
@@ -558,6 +575,8 @@ build/obj/cli_profile/%.o: cli/cpp/%.cpp | build/obj/cli_profile
 -include $(CLI_DEP)
 -include $(CLI_DEBUG_DEP)
 -include $(CLI_DEBUG_FAST_DEP)
+-include $(GUIDE_SO:.so=.d)
+-include $(TEST_GUIDE_SO:.so=.d)
 
 # ==============================================================================
 # Build directory creation
@@ -569,7 +588,8 @@ build/obj/core_debug_test build/obj/core_debug_fast_test \
 build/obj/parser_debug_test build/obj/parser_debug_fast_test \
 build/obj/cli_debug_test build/obj/cli_debug_fast_test \
 build/obj/parser build/obj/parser_debug build/obj/parser_debug_fast build/obj/parser_profile \
-build/obj/cli build/obj/cli_debug build/obj/cli_debug_fast build/obj/cli_profile:
+build/obj/cli build/obj/cli_debug build/obj/cli_debug_fast build/obj/cli_profile \
+build/guides build/test_guides:
 	mkdir -p $@
 
 # ==============================================================================

@@ -3,7 +3,7 @@
 // horizon_command_handler, genius_command_handler, quell_command_handler,
 // dbuct_ridge_bt_command_handler, and dbuct_* (including quell-fc / dbuct-quell / dbuct-quell-fc, and the
 // prefix-nogood solvers dbuct-pns-gallium / dbuct-pns-uranium / dbuct-pns-plutonium /
-// dbuct-pns-curium).
+// dbuct-pns-curium / dbuct-pns-berkelium).
 // Example DBs under cli/examples/.
 
 #include <sstream>
@@ -15,6 +15,7 @@
 #include "infrastructure/dbuct_genius_fc_command_handler.hpp"
 #include "infrastructure/dbuct_horizon_command_handler.hpp"
 #include "infrastructure/dbuct_horizon_fc_command_handler.hpp"
+#include "infrastructure/dbuct_pns_berkelium_command_handler.hpp"
 #include "infrastructure/dbuct_pns_curium_command_handler.hpp"
 #include "infrastructure/dbuct_pns_gallium_command_handler.hpp"
 #include "infrastructure/dbuct_pns_uranium_command_handler.hpp"
@@ -45,6 +46,10 @@ using ::testing::Ge;
 using ::testing::HasSubstr;
 using ::testing::Not;
 
+// Built from cli/examples/arithmetic/guide.cpp along with this test binary. It has no opinion on the other examples
+// beyond the order of their goals.
+const std::string kArithmeticGuide = "build/guides/arithmetic.so";
+
 enum class cli_solver_kind {
     basic,
     ridge, ridge_fgt, ridge_bt, ridge_bt_fgt, ridge_fc, phoenix, phoenix_fc,
@@ -54,7 +59,8 @@ enum class cli_solver_kind {
     quell, quell_fc, dbuct_quell, dbuct_quell_fc,
     genius, genius_fc, dbuct_genius, dbuct_genius_fc,
     dbuct_pns_gallium, dbuct_pns_uranium, dbuct_pns_plutonium,
-    dbuct_pns_curium, dbuct_pns_curium_tabled
+    dbuct_pns_curium, dbuct_pns_curium_tabled,
+    dbuct_pns_berkelium, dbuct_pns_berkelium_guided
 };
 
 struct CommandHandlerParamTest : public ::testing::TestWithParam<cli_solver_kind> {
@@ -88,7 +94,8 @@ INSTANTIATE_TEST_SUITE_P(
                       cli_solver_kind::dbuct_genius, cli_solver_kind::dbuct_genius_fc,
                       cli_solver_kind::dbuct_pns_gallium, cli_solver_kind::dbuct_pns_uranium,
                       cli_solver_kind::dbuct_pns_plutonium,
-                      cli_solver_kind::dbuct_pns_curium, cli_solver_kind::dbuct_pns_curium_tabled),
+                      cli_solver_kind::dbuct_pns_curium, cli_solver_kind::dbuct_pns_curium_tabled,
+                      cli_solver_kind::dbuct_pns_berkelium, cli_solver_kind::dbuct_pns_berkelium_guided),
     [](const auto& info) {
         switch (info.param) {
             case cli_solver_kind::basic:              return "basic";
@@ -122,6 +129,8 @@ INSTANTIATE_TEST_SUITE_P(
             case cli_solver_kind::dbuct_pns_plutonium: return "dbuct_pns_plutonium";
             case cli_solver_kind::dbuct_pns_curium:   return "dbuct_pns_curium";
             case cli_solver_kind::dbuct_pns_curium_tabled: return "dbuct_pns_curium_tabled";
+            case cli_solver_kind::dbuct_pns_berkelium: return "dbuct_pns_berkelium";
+            case cli_solver_kind::dbuct_pns_berkelium_guided: return "dbuct_pns_berkelium_guided";
         }
         return "unknown";
     });
@@ -348,6 +357,18 @@ void construct_handler(const std::string& file, const std::string& goal, size_t 
                 CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, {}, true,
                 CommandHandlerParamTest::kSimProgressInterval);
             break;
+        case cli_solver_kind::dbuct_pns_berkelium:
+            dbuct_pns_berkelium_command_handler(
+                file, goal, max_res, CommandHandlerParamTest::kSeed,
+                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, std::nullopt,
+                CommandHandlerParamTest::kSimProgressInterval);
+            break;
+        case cli_solver_kind::dbuct_pns_berkelium_guided:
+            dbuct_pns_berkelium_command_handler(
+                file, goal, max_res, CommandHandlerParamTest::kSeed,
+                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, kArithmeticGuide,
+                CommandHandlerParamTest::kSimProgressInterval);
+            break;
     }
 }
 
@@ -545,6 +566,18 @@ std::string run_handler_capture(
                 CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, {}, true,
                 CommandHandlerParamTest::kSimProgressInterval)();
             break;
+        case cli_solver_kind::dbuct_pns_berkelium:
+            dbuct_pns_berkelium_command_handler(
+                file, goal, max_resolutions, CommandHandlerParamTest::kSeed,
+                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, std::nullopt,
+                CommandHandlerParamTest::kSimProgressInterval)();
+            break;
+        case cli_solver_kind::dbuct_pns_berkelium_guided:
+            dbuct_pns_berkelium_command_handler(
+                file, goal, max_resolutions, CommandHandlerParamTest::kSeed,
+                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, kArithmeticGuide,
+                CommandHandlerParamTest::kSimProgressInterval)();
+            break;
     }
     std::cout.rdbuf(old_out);
     std::cin.rdbuf(old_in);
@@ -712,4 +745,14 @@ TEST_P(CommandHandlerParamTest, ExhaustionEndsWithRefuted) {
     EXPECT_EQ(count_substr(out, kBindingXEqC), 1u);
     EXPECT_THAT(out, HasSubstr("REFUTED"));
     EXPECT_GT(out.rfind("REFUTED"), out.rfind("SOLVED"));
+}
+
+TEST(BerkeliumCommandHandlerTest, AMissingGuideThrowsOnConstruction) {
+    EXPECT_THROW(
+        dbuct_pns_berkelium_command_handler(
+            "cli/examples/arithmetic/db.chc", "nat(X)", CommandHandlerParamTest::kMaxResolutions,
+            CommandHandlerParamTest::kSeed, CommandHandlerParamTest::kExplorationConstant,
+            CommandHandlerParamTest::kGrantK, "build/guides/missing.so",
+            CommandHandlerParamTest::kSimProgressInterval),
+        std::runtime_error);
 }

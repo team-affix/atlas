@@ -81,6 +81,12 @@ Gallium. See [prefix-nogood-solvers.md](prefix-nogood-solvers.md#tabling-curium)
 
 **Reward:** Gallium's, except that a solution of a table's task earns `-(answers the table holds)`.
 
+## dbuct-pns-berkelium
+
+Gallium's search with a guide. `--guide PATH` loads a shared library that can choose the goal that takes a turn, and the
+rule for it in a rollout; what it leaves, and everything without `--guide`, is chosen as in Gallium. Same other options
+and reward as Gallium. See [prefix-nogood-solvers.md](prefix-nogood-solvers.md#guides-berkelium).
+
 ## Genius *(ridge + horizon)*
 
 Dual reward: horizon CGW at rule-scope nodes, ridge decision-count otherwise. See the genius manifests.

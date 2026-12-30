@@ -4,11 +4,13 @@
 memory trimmed below each nogood (see [Trimming](#trimming-uranium)). `dbuct-pns-plutonium` is Uranium with its path
 nodes and DBUCT tree kept in a file and paged out over a memory budget (see [Paging](#paging-plutonium)).
 `dbuct-pns-curium` is Gallium with tables of answers shared between goals (see [Tabling](#tabling-curium)).
+`dbuct-pns-berkelium` is Gallium with a guide, a shared library that steers it (see [Guides](#guides-berkelium)).
 
 PNS is a class of sim-based solvers. Each member is a `<name>_manifest` + `<name>_runtime` and a CLI subcommand, like
 the other sim solvers. Shared infrastructure uses the `pns_` prefix. Glue to DBUCT uses `dbuct_pns_`. Gallium's own
 parts use `dbuct_pns_gallium_`, Uranium's use `dbuct_pns_uranium_`, and Plutonium's use `dbuct_pns_plutonium_`. Curium's
-manifest and runtime use `dbuct_pns_curium_`; its other parts are shared infrastructure.
+manifest and runtime use `dbuct_pns_curium_`, and Berkelium's use `dbuct_pns_berkelium_`; their other parts are shared
+infrastructure.
 
 Passages marked **(unconfirmed)** are my inferences and wait for review.
 
@@ -392,3 +394,41 @@ would need a new answer from another first, so none can come. This is what ends 
 **Limits.** A table solves its call without the rest of the query, so tabling a relation with endless answers, such as
 `nat(X)`, gives up the pruning the other goals would have done, and the query is never refuted. A table keeps each
 answer once however many proofs it has, so the number of times a query is solved can be lower than without tables.
+
+## Guides (Berkelium)
+
+`dbuct-pns-berkelium` runs Gallium's search with a guide: a shared library (`.so`), loaded when the run starts, that
+holds the strategy for one domain. The guide decides only the order of the search. DBUCT, nogoods, budgets and
+solutions stay with the solver, so a bad guide makes the search slower but never makes an answer wrong. Without a guide
+(`silent_guide`), it chooses as Gallium does.
+
+**What a guide is asked.** Either answer can be `std::nullopt`, which leaves the choice to the solver.
+
+- `try_choose_goal`: which active goal takes the next turn (`guided_goal_chooser`). The order is a pending unit goal,
+  then the guide, then Gallium's most constrained goal. It is asked only on a miss in the goal choice cache, so the goal
+  at a path stays fixed whatever the guide would say later, and a guide need not be deterministic.
+- `try_choose_candidate`: which candidate resolves that goal, only in a rollout (`guided_rollout_chooser`). The order is
+  the guide, then a random candidate. Within the tree DBUCT chooses and gives every option its turn, so a candidate the
+  guide never takes is still tried. Nogoods are filtered out before the guide sees the candidates.
+
+A goal that is not active, or a candidate that was not offered, is an error that ends the run.
+
+**What a guide can read.** Each question comes with a `solver_view`: the active goals, a goal's expression, what a
+term is bound to, a goal's candidates, a rule, and a functor's name. It is a struct of function pointers with one shape
+for every solver, since a guide is compiled without knowing which solver will load it. `solver_view_maker` fills it with
+its own static functions, which forward to the solver's stores. A guide is not asked at every step, so it reads where
+the search is from the view and keeps only what it has learned.
+
+**Writing one.** A guide is a struct with a default constructor and the two functions, exported with
+`ATLAS_GUIDE(type)` from `infrastructure/guide_definition_maker.hpp`. Each run makes its own (`guide_session`), so its
+members are its state for that run. `term_pattern_matcher` matches a goal one way against a pattern, which tells what is
+already known of it without binding anything. `cli/examples/arithmetic/guide.cpp` is an example, built by `make guides`
+into `build/guides/arithmetic.so`. To build one elsewhere, from the repository root:
+
+```
+g++ -std=c++20 -O3 -shared -fPIC -I. -Icore/hpp my_guide.cpp -o my_guide.so
+```
+
+**Versions.** A guide shares C++ types with Atlas, so both need the same headers and a compatible compiler.
+`guide_loader` refuses a guide whose `k_guide_version` differs. Raise it whenever `solver_view`, `guide_definition` or a
+type they use changes. A guide is native code in the solver's process: load only guides you trust.
