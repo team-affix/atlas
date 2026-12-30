@@ -404,8 +404,8 @@ sooner or later, so guides change how long the search takes but not its answers.
 **Guide files.** Each line is one guide: the goal to take, then optionally a bar and the goals that must be there too.
 
 ```
-add(suc(X), Y, Z).                    % take an add whose first number is known
-add(suc(X), Y, Z) | add(X, Y, W).     % the same, but only next to an add of X and Y
+lt(X, suc(_)).                    % take an lt whose bound is known
+lt(X, suc(_)) | mul(X, _, _).     % the same, but only while a mul is waiting for X
 ```
 
 `--guide PATH` reads a file, and can be repeated. The files are joined in the order given into one list, and in guides,
@@ -427,5 +427,7 @@ fixed.
 
 **Writing one.** A goal that no guide matches waits until no guide matches anything. So list what is worth doing early,
 and leave out what should wait: `add(X, Y, Z).` would take every `add`, also one with nothing known yet, before all the
-goals that are not listed. Each companion is looked for among all the active goals, so guides with several companions
+goals that are not listed. A goal that only one rule fits needs no guide, since unit propagation takes it already.
+Companions are what a guide has over unit propagation, which looks at one goal at a time: they make the choice depend on
+what else is waiting. Each companion is looked for among all the active goals, so guides with several companions
 cost more when many goals are active.

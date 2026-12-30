@@ -1,14 +1,11 @@
 % Goals of db.chc to take first. Pass it with --guide cli/examples/arithmetic/arithmetic.guide.
 %
-% These predicates recurse on one of their numbers, so they end once that number is known and can go on forever before
-% it is. Each line takes one that is ready. The ones that are not ready match no line, so they wait.
+% Each line looks at what else is waiting. A goal that only one rule fits, such as add(suc(_), _, _), needs no line here:
+% unit propagation takes it already.
 
-add(zero, _, _).
-add(suc(_), _, _).
-add(_, _, zero).
-add(_, _, suc(_)).
+% Pick a bounded number while a mul is waiting for it.
+lt(X, suc(_)) | mul(X, _, _).
+lt(Y, suc(_)) | mul(_, Y, _).
 
-mul(zero, _, _).
-mul(suc(_), _, _).
-
-lt(_, suc(_)).
+% Split a known sum that a mul feeds into.
+add(W, Y, suc(_)) | mul(_, Y, W).
