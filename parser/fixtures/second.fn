@@ -1,2 +1,2 @@
-known(T) | !?T -> yes.
-less(_, _) -> no.
+known(T) => !?T.
+less(X, X).

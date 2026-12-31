@@ -66,25 +66,21 @@ TEST_F(GuideVisitorTest, TheBarOfAListIsNotTheBarOfAGuard) {
 }
 
 TEST_F(GuideVisitorTest, WhatFollowsTheBarIsTheGuardOverTheVariablesOfTheGoals) {
-    const guide read = visit("lt(X, N) & mul(X, _, _) | ?X, yes := ground(N).");
+    const guide read = visit("lt(X, N) & mul(X, _, _) | ?X, ground(N).");
     const expr* x = pool->make_var(0);
     const expr* n = pool->make_var(1);
     EXPECT_EQ(read.goal, pool->make_functor(functor_map.at("lt"), {x, n}));
     EXPECT_THAT(read.companions,
                 ElementsAre(pool->make_functor(functor_map.at("mul"), {x, pool->make_var(2), pool->make_var(3)})));
-    const expr* yes = pool->make_functor(functor_map.at("yes"), {});
-    const expr* ground = pool->make_functor(functor_map.at("ground"), {n});
     EXPECT_THAT(read.guard, ElementsAre(pool->make_functor(k_is_variable_functor_id, {x}),
-                                        pool->make_functor(k_call_functor_id, {yes, ground})));
+                                        pool->make_functor(functor_map.at("ground"), {n})));
     EXPECT_EQ(read.var_count, 4);
 }
 
 TEST_F(GuideVisitorTest, AGoalMayBeAnyGoalAtAll) {
-    const guide read = visit("G | yes := ground(G).");
-    const expr* yes = pool->make_functor(functor_map.at("yes"), {});
-    const expr* ground = pool->make_functor(functor_map.at("ground"), {pool->make_var(0)});
+    const guide read = visit("G | ground(G).");
     EXPECT_EQ(read.goal, pool->make_var(0));
-    EXPECT_THAT(read.guard, ElementsAre(pool->make_functor(k_call_functor_id, {yes, ground})));
+    EXPECT_THAT(read.guard, ElementsAre(pool->make_functor(functor_map.at("ground"), {pool->make_var(0)})));
 }
 
 TEST_F(GuideVisitorTest, AGuardVariableNoGoalGivesAValueIsRefused) {

@@ -12,19 +12,16 @@
 #include "infrastructure/functor_names.hpp"
 #include "value_objects/expr.hpp"
 
-// Reads the conditions of a guard or the steps of a line, each as an expr: ?X, !C, A = B, T =.. L and P := C as the
-// built-in functors. It also reads the result of a line. A variable must have a value where it is asked about, passed
-// to a call or given as the result. Both sides of = and =.. and the pattern of := may have new variables, which
-// unifying gives a value, and what they are given under a ! is forgotten after it.
+// Reads the conditions of a guard or a body, each as an expr: a call as it is written, and ?X, !C, A = B and T =.. L
+// as the built-in functors. A variable asked about with ? must have been written before, or the line is refused.
+// A variable first written under a ! is forgotten after it.
 template<typename IMakeFunctor, typename IMakeVar, typename IVarSequencer>
 struct function_body_visitor : public CHCBaseVisitor {
     function_body_visitor(IMakeFunctor&, IMakeVar&, IVarSequencer&,
                           std::map<std::string, uint32_t>&, std::map<std::string, uint32_t>&, uint32_t&);
     antlrcpp::Any visitFunctionBody(CHCParser::FunctionBodyContext*) override;
-    antlrcpp::Any visitFunctionResult(CHCParser::FunctionResultContext*) override;
 private:
     antlrcpp::Any visitCondition(CHCParser::ConditionContext*) override;
-    const expr* visit_valued(antlr4::tree::ParseTree*);
 
     IMakeFunctor& make_functor_;
     IMakeVar& make_var_;
@@ -58,11 +55,6 @@ antlrcpp::Any FUNCTION_BODY_VISITOR::visitFunctionBody(CHCParser::FunctionBodyCo
 }
 
 FUNCTION_BODY_VISITOR_TEMPLATE
-antlrcpp::Any FUNCTION_BODY_VISITOR::visitFunctionResult(CHCParser::FunctionResultContext* ctx) {
-    return visit_valued(ctx->expr());
-}
-
-FUNCTION_BODY_VISITOR_TEMPLATE
 antlrcpp::Any FUNCTION_BODY_VISITOR::visitCondition(CHCParser::ConditionContext* ctx) {
     if (ctx->NOT() != nullptr) {
         const std::map<std::string, uint32_t> valued_before = var_map_;
@@ -70,34 +62,24 @@ antlrcpp::Any FUNCTION_BODY_VISITOR::visitCondition(CHCParser::ConditionContext*
         var_map_ = valued_before;
         return (const expr*)make_functor_.make_functor(k_not_functor_id, {negated});
     }
-    if (ctx->IS_VARIABLE() != nullptr)
-        return (const expr*)make_functor_.make_functor(k_is_variable_functor_id, {visit_valued(ctx->expr(0))});
+    expr_visitor ev(make_functor_, make_var_, var_seq_, var_map_, functor_map_, next_functor_id_);
+    if (ctx->IS_VARIABLE() != nullptr) {
+        const uint32_t var_count_before = var_seq_.peek();
+        const expr* asked = std::any_cast<const expr*>(ev.visit(ctx->expr(0)));
+        const bool made_variable = var_seq_.peek() != var_count_before;
+        if (made_variable)
+            throw std::runtime_error("a variable was not written before in: ?" + ctx->expr(0)->getText());
+        return (const expr*)make_functor_.make_functor(k_is_variable_functor_id, {asked});
+    }
     if (ctx->DECOMPOSE() != nullptr || ctx->UNIFY() != nullptr) {
-        expr_visitor ev(make_functor_, make_var_, var_seq_, var_map_, functor_map_, next_functor_id_);
         const expr* left = std::any_cast<const expr*>(ev.visit(ctx->expr(0)));
         const expr* right = std::any_cast<const expr*>(ev.visit(ctx->expr(1)));
         const uint32_t functor_id = ctx->UNIFY() != nullptr ? k_unify_functor_id : k_decompose_functor_id;
         return (const expr*)make_functor_.make_functor(functor_id, {left, right});
     }
-    if (ctx->CALL() != nullptr) {
-        const expr* called = visit_valued(ctx->functor());
-        expr_visitor ev(make_functor_, make_var_, var_seq_, var_map_, functor_map_, next_functor_id_);
-        const expr* pattern = std::any_cast<const expr*>(ev.visit(ctx->expr(0)));
-        return (const expr*)make_functor_.make_functor(k_call_functor_id, {pattern, called});
-    }
+    if (ctx->functor() != nullptr)
+        return ev.visit(ctx->functor());
     return visitCondition(ctx->condition());
-}
-
-// Reads an expr whose variables must all have a value already, so reading it may not make a new one.
-FUNCTION_BODY_VISITOR_TEMPLATE
-const expr* FUNCTION_BODY_VISITOR::visit_valued(antlr4::tree::ParseTree* tree) {
-    const uint32_t var_count_before = var_seq_.peek();
-    expr_visitor ev(make_functor_, make_var_, var_seq_, var_map_, functor_map_, next_functor_id_);
-    const expr* read = std::any_cast<const expr*>(ev.visit(tree));
-    const bool made_variable = var_seq_.peek() != var_count_before;
-    if (made_variable)
-        throw std::runtime_error("a variable has no value in: " + tree->getText());
-    return read;
 }
 
 #undef FUNCTION_BODY_VISITOR

@@ -11,17 +11,17 @@
 #include "value_objects/function_case.hpp"
 #include "debug_assert.hpp"
 
-// Tells whether a condition of a guard or a step holds. ?X holds if X is an unbound variable, !C if C does not hold,
-// A = B if the two unify, and P := C if the call C gives a result that P unifies with. T =.. L holds if T is a
-// functor and L unifies with the list of its name and arguments, or if T is an unbound variable and L is the list of
-// a name and arguments, and then T is bound to the functor they make.
+// Tells whether a condition of a guard or a body holds. ?X holds if X is an unbound variable, !C if C does not hold,
+// and A = B if the two unify. T =.. L holds if T is a functor and L unifies with the list of its name and arguments,
+// or if T is an unbound variable and L is the list of a name and arguments, and then T is bound to the functor they
+// make. Anything else is a call.
 //
-// The first line of the function whose head matches the call and whose guard holds decides the call: it gives that
-// line's result if the line's steps all hold, and nothing otherwise. Each line tried gets a frame of its own. A call
-// no line decides gives nothing.
+// The first line of the function whose head matches the call and whose guard holds decides the call: it holds if
+// that line's body does. Each line tried gets a frame of its own. A call no line decides does not hold.
 //
-// Unifying binds variables, also ones the caller passed in. What a condition bound stays bound for the conditions
-// after it. It is taken back when a list of conditions does not hold as a whole, and after a !C whether C held or not.
+// Unifying binds variables, also ones the caller passed in, and that is how a call hands something back. What a
+// condition bound stays bound for the conditions after it. It is taken back when a list of conditions does not hold
+// as a whole, and after a !C whether C held or not.
 template<typename IListFunctionCases, typename ITryMatch, typename IBumpFrame, typename IBindPatternVariables,
          typename IWhnf, typename IMakeFunctor, typename IMakeVar, typename ITryUnify, typename ICountBindings,
          typename ITrimBindings>
@@ -36,7 +36,7 @@ struct function_evaluator {
 private:
     using matched_t = std::vector<std::optional<framed_expr>>;
 
-    std::optional<framed_expr> call(const expr* called, uint32_t frame_offset);
+    bool call(const expr* called, uint32_t frame_offset);
     bool decompose(const expr* decomposed, const expr* list, uint32_t frame_offset);
     bool compose(framed_expr composed, const expr* list, uint32_t frame_offset);
 
@@ -94,11 +94,7 @@ bool FUNCTION_EVALUATOR::holds(const expr* condition, uint32_t frame_offset) {
         return try_unify_.try_unify({functor.args[0], frame_offset}, {functor.args[1], frame_offset});
     if (functor.id == k_decompose_functor_id)
         return decompose(functor.args[0], functor.args[1], frame_offset);
-    DEBUG_ASSERT(functor.id == k_call_functor_id);
-    const std::optional<framed_expr> result = call(functor.args[1], frame_offset);
-    if (!result.has_value())
-        return false;
-    return try_unify_.try_unify({functor.args[0], frame_offset}, result.value());
+    return call(condition, frame_offset);
 }
 
 FUNCTION_EVALUATOR_TEMPLATE
@@ -114,24 +110,19 @@ bool FUNCTION_EVALUATOR::holds_all(const std::vector<const expr*>& conditions, u
 }
 
 FUNCTION_EVALUATOR_TEMPLATE
-std::optional<framed_expr> FUNCTION_EVALUATOR::call(const expr* called, uint32_t frame_offset) {
+bool FUNCTION_EVALUATOR::call(const expr* called, uint32_t frame_offset) {
     const expr::functor& functor = std::get<expr::functor>(called->content);
     for (const function_case& tried : list_function_cases_.list_cases(functor.id, functor.args.size())) {
         matched_t matched(tried.var_count);
         if (!try_match_.try_match(tried.head, {called, frame_offset}, matched))
             continue;
-        const size_t binding_count_before = count_bindings_.count_bindings();
         const uint32_t case_frame_offset = bump_frame_.bump(tried.var_count);
         bind_pattern_variables_.bind_pattern_variables(case_frame_offset, matched);
         if (!holds_all(tried.guard, case_frame_offset))
             continue;
-        if (!holds_all(tried.steps, case_frame_offset)) {
-            trim_bindings_.trim_bindings(binding_count_before);
-            return std::nullopt;
-        }
-        return framed_expr{tried.result, case_frame_offset};
+        return holds_all(tried.body, case_frame_offset);
     }
-    return std::nullopt;
+    return false;
 }
 
 FUNCTION_EVALUATOR_TEMPLATE

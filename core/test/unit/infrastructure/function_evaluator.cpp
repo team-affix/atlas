@@ -80,11 +80,6 @@ struct FunctionEvaluatorTest : public ::testing::Test {
             .WillByDefault(DoAll(SetArgReferee<2>(matched), Return(true)));
     }
 
-    // The pattern of the call unifies with what the call gave.
-    void unify_result(framed_expr given) {
-        ON_CALL(unifier, try_unify(framed_expr{&other_variable, k_caller_frame}, given)).WillByDefault(Return(true));
-    }
-
     expr variable{expr::var{0}};
     expr other_variable{expr::var{1}};
     expr atom{expr::functor{9, {}}};
@@ -93,10 +88,6 @@ struct FunctionEvaluatorTest : public ::testing::Test {
     expr solver_functor{expr::functor{12, {&argument_a, &argument_b}}};
     expr call{expr::functor{k_called, {&variable}}};
     expr unknown_call{expr::functor{21, {&variable}}};
-    expr result{expr::functor{13, {&variable}}};
-    expr other_result{expr::functor{14, {}}};
-    expr result_is_bound{expr::functor{k_call_functor_id, {&other_variable, &call}}};
-    expr unknown_result_is_bound{expr::functor{k_call_functor_id, {&other_variable, &unknown_call}}};
     expr is_variable{expr::functor{k_is_variable_functor_id, {&variable}}};
     expr is_not_variable{expr::functor{k_not_functor_id, {&is_variable}}};
     expr unification{expr::functor{k_unify_functor_id, {&variable, &atom}}};
@@ -169,74 +160,71 @@ TEST_F(FunctionEvaluatorTest, AUnificationUnifiesItsTwoSidesInTheFrameOfItsLine)
     EXPECT_FALSE(evaluator.holds(&unification, k_caller_frame));
 }
 
-TEST_F(FunctionEvaluatorTest, ACallOfAFunctionWithoutCasesGivesNothing) {
-    EXPECT_CALL(unifier, try_unify(_, _)).Times(0);
-    EXPECT_FALSE(evaluator.holds(&unknown_result_is_bound, k_caller_frame));
+TEST_F(FunctionEvaluatorTest, ACallOfAFunctionWithoutCasesDoesNotHold) {
+    EXPECT_FALSE(evaluator.holds(&unknown_call, k_caller_frame));
 }
 
-TEST_F(FunctionEvaluatorTest, ACallNoHeadMatchesGivesNothing) {
-    cases = {{.head = &first_head, .guard = {}, .steps = {}, .result = &result, .var_count = 0}};
+TEST_F(FunctionEvaluatorTest, ACallNoHeadMatchesDoesNotHold) {
+    cases = {{.head = &first_head, .guard = {}, .body = {}, .var_count = 0}};
     EXPECT_CALL(frames, bump(_)).Times(0);
-    EXPECT_FALSE(evaluator.holds(&result_is_bound, k_caller_frame));
+    EXPECT_FALSE(evaluator.holds(&call, k_caller_frame));
 }
 
-TEST_F(FunctionEvaluatorTest, ThePatternIsUnifiedWithTheResultOfTheCaseItsHeadMatchesInThatCasesFrame) {
-    cases = {{.head = &second_head, .guard = {}, .steps = {}, .result = &result, .var_count = 1}};
-    match_head(&second_head, matched);
-    ON_CALL(frames, bump(1)).WillByDefault(Return(k_first_frame));
-    EXPECT_CALL(binder, bind_pattern_variables(k_first_frame, Eq(matched)));
-    EXPECT_CALL(unifier, try_unify(framed_expr{&other_variable, k_caller_frame}, framed_expr{&result, k_first_frame}))
-        .WillOnce(Return(true));
-    EXPECT_TRUE(evaluator.holds(&result_is_bound, k_caller_frame));
-}
-
-TEST_F(FunctionEvaluatorTest, ACallWhoseResultThePatternDoesNotUnifyWithDoesNotHold) {
-    cases = {{.head = &second_head, .guard = {}, .steps = {}, .result = &result, .var_count = 1}};
-    match_head(&second_head, matched);
-    ON_CALL(frames, bump(1)).WillByDefault(Return(k_first_frame));
-    EXPECT_FALSE(evaluator.holds(&result_is_bound, k_caller_frame));
+TEST_F(FunctionEvaluatorTest, ACaseWithoutGuardOrBodyHoldsOnceItsHeadMatches) {
+    cases = {{.head = &first_head, .guard = {}, .body = {}, .var_count = 0}};
+    match_head(&first_head, {});
+    EXPECT_TRUE(evaluator.holds(&call, k_caller_frame));
 }
 
 TEST_F(FunctionEvaluatorTest, AMatchedCaseGetsAFrameWhereItsVariablesAreBoundBeforeItsGuardIsEvaluated) {
-    cases = {{.head = &second_head, .guard = {&is_variable}, .steps = {}, .result = &result, .var_count = 1}};
+    cases = {{.head = &second_head, .guard = {&is_variable}, .body = {}, .var_count = 1}};
     match_head(&second_head, matched);
     InSequence in_order;
     EXPECT_CALL(frames, bump(1)).WillOnce(Return(k_first_frame));
     EXPECT_CALL(binder, bind_pattern_variables(k_first_frame, Eq(matched)));
     EXPECT_CALL(bindings, whnf(framed_expr{&variable, k_first_frame}));
-    evaluator.holds(&result_is_bound, k_caller_frame);
+    EXPECT_TRUE(evaluator.holds(&call, k_caller_frame));
 }
 
 TEST_F(FunctionEvaluatorTest, ACaseWhoseGuardFailsLeavesTheCallToTheNextCase) {
-    cases = {{.head = &first_head, .guard = {&is_not_variable}, .steps = {}, .result = &result, .var_count = 1},
-             {.head = &second_head, .guard = {}, .steps = {}, .result = &other_result, .var_count = 1}};
+    cases = {{.head = &first_head, .guard = {&is_not_variable}, .body = {}, .var_count = 1},
+             {.head = &second_head, .guard = {}, .body = {}, .var_count = 1}};
     match_head(&first_head, matched);
     match_head(&second_head, matched);
-    unify_result({&other_result, k_second_frame});
     EXPECT_CALL(frames, bump(1)).WillOnce(Return(k_first_frame)).WillOnce(Return(k_second_frame));
-    EXPECT_TRUE(evaluator.holds(&result_is_bound, k_caller_frame));
+    EXPECT_TRUE(evaluator.holds(&call, k_caller_frame));
 }
 
-TEST_F(FunctionEvaluatorTest, ACaseWhoseGuardHoldsDecidesTheCallEvenIfAStepFails) {
-    cases = {{.head = &first_head, .guard = {&is_variable}, .steps = {&is_not_variable}, .result = &result,
-              .var_count = 1},
-             {.head = &second_head, .guard = {}, .steps = {}, .result = &other_result, .var_count = 1}};
+TEST_F(FunctionEvaluatorTest, ACaseWhoseGuardHoldsDecidesTheCallEvenIfItsBodyFails) {
+    cases = {{.head = &first_head, .guard = {&is_variable}, .body = {&is_not_variable}, .var_count = 1},
+             {.head = &second_head, .guard = {}, .body = {}, .var_count = 1}};
     match_head(&first_head, matched);
     match_head(&second_head, matched);
-    unify_result({&result, k_first_frame});
-    unify_result({&other_result, k_second_frame});
     EXPECT_CALL(frames, bump(1)).WillOnce(Return(k_first_frame));
-    EXPECT_FALSE(evaluator.holds(&result_is_bound, k_caller_frame));
+    EXPECT_FALSE(evaluator.holds(&call, k_caller_frame));
 }
 
-TEST_F(FunctionEvaluatorTest, StepsAreEvaluatedInTheirCasesFrame) {
-    cases = {{.head = &second_head, .guard = {}, .steps = {&is_variable}, .result = &result, .var_count = 1}};
+TEST_F(FunctionEvaluatorTest, ABodyIsEvaluatedInItsCasesFrame) {
+    cases = {{.head = &second_head, .guard = {}, .body = {&is_variable}, .var_count = 1}};
     match_head(&second_head, matched);
-    unify_result({&result, k_first_frame});
     ON_CALL(frames, bump(1)).WillByDefault(Return(k_first_frame));
-    EXPECT_TRUE(evaluator.holds(&result_is_bound, k_caller_frame));
+    EXPECT_TRUE(evaluator.holds(&call, k_caller_frame));
     ON_CALL(bindings, whnf(framed_expr{&variable, k_first_frame})).WillByDefault(Return(bound_to));
-    EXPECT_FALSE(evaluator.holds(&result_is_bound, k_caller_frame));
+    EXPECT_FALSE(evaluator.holds(&call, k_caller_frame));
+}
+
+// The guard binds and then fails, so its bindings are taken back before the next case. The body of the case that
+// decides the call binds and holds, so its bindings are kept for the caller.
+TEST_F(FunctionEvaluatorTest, WhatAFailedGuardBoundIsTakenBackAndWhatABodyThatHoldsBoundIsKept) {
+    cases = {{.head = &first_head, .guard = {&unification, &is_variable}, .body = {}, .var_count = 1},
+             {.head = &second_head, .guard = {}, .body = {&unification}, .var_count = 1}};
+    match_head(&first_head, matched);
+    match_head(&second_head, matched);
+    EXPECT_CALL(frames, bump(1)).WillOnce(Return(k_first_frame)).WillOnce(Return(k_second_frame));
+    ON_CALL(bindings, whnf(framed_expr{&variable, k_first_frame})).WillByDefault(Return(bound_to));
+    ON_CALL(unifier, try_unify(_, _)).WillByDefault(Return(true));
+    EXPECT_CALL(trimmer, trim_bindings(k_binding_count)).Times(1);
+    EXPECT_TRUE(evaluator.holds(&call, k_caller_frame));
 }
 
 TEST_F(FunctionEvaluatorTest, AllHoldOnlyIfEachDoes) {

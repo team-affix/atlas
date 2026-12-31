@@ -1,66 +1,69 @@
 % Functions about exprs in general, for the guards of guide files. Pass it with
 % --functions cli/examples/arithmetic/terms.fn.
 %
-% Nothing a function does reaches the search. The ones here also bind nothing of what they are given: they only look
-% at it. Each of the first ones gives yes or nothing.
+% Nothing a function does reaches the search. The first ones here also bind nothing of what they are given: they only
+% look at it, and hold or do not.
 
 % T is not an unbound variable.
-known(T) | !?T -> yes.
+known(T) | !?T.
 
 % The two are the same expr right now.
-same(X, X) -> yes.
+same(X, X).
 
 % T has no unbound variable anywhere in it.
-ground(T) | T =.. [_ | Args] => R := all_ground(Args) -> R.
-all_ground([]) -> yes.
-all_ground([T | Ts]) | yes := ground(T) => R := all_ground(Ts) -> R.
+ground(T) => T =.. [_ | Args], all_ground(Args).
+all_ground([]).
+all_ground([T | Ts]) => ground(T), all_ground(Ts).
 
 % X is T or is somewhere inside it.
-occurs(X, X) -> yes.
-occurs(X, T) | T =.. [_ | Args] => R := occurs_any(X, Args) -> R.
-occurs_any(X, [T | _]) | yes := occurs(X, T) -> yes.
-occurs_any(X, [_ | Ts]) => R := occurs_any(X, Ts) -> R.
+occurs(X, X).
+occurs(X, T) => T =.. [_ | Args], occurs_any(X, Args).
+occurs_any(X, [T | _]) | occurs(X, T).
+occurs_any(X, [_ | Ts]) => occurs_any(X, Ts).
 
-% A and B can never become the same, whatever their variables are bound to later. When it gives nothing they may
+% A and B can never become the same, whatever their variables are bound to later. When it does not hold they may
 % still never become the same: it does not see that X and suc(X) cannot.
-apart(A, B) | A =.. [F | As], B =.. [G | Bs] => R := functors_apart(F, As, G, Bs) -> R.
-functors_apart(F, As, F, Bs) => R := any_apart(As, Bs) -> R.
-functors_apart(_, _, _, _) -> yes.
-any_apart([A | _], [B | _]) | yes := apart(A, B) -> yes.
-any_apart([_ | As], [_ | Bs]) => R := any_apart(As, Bs) -> R.
-any_apart([], [_ | _]) -> yes.
-any_apart([_ | _], []) -> yes.
+apart(A, B) => A =.. [F | As], B =.. [G | Bs], functors_apart(F, As, G, Bs).
+functors_apart(F, As, F, Bs) => any_apart(As, Bs).
+functors_apart(_, _, _, _).
+any_apart([A | _], [B | _]) | apart(A, B).
+any_apart([_ | As], [_ | Bs]) => any_apart(As, Bs).
+any_apart([], [_ | _]).
+any_apart([_ | _], []).
 
-% What A and B become when they are made the same, or nothing if they cannot be. Unlike A = B it binds nothing: the
-% bindings that make them the same are a list, [bind(Variable, Value), ...], that unify gives and resolve puts into
-% an expr.
-unified(A, B) => Bs := unify(A, B, []), R := resolve(A, Bs) -> R.
+% The next ones hand something back through their last argument, which is given as a variable and unified with what
+% they found.
 
-% The bindings that make A and B the same on top of the bindings Bs.
-unify(A, B, Bs) => X := walk(A, Bs), Y := walk(B, Bs), R := unify_walked(X, Y, Bs) -> R.
-unify_walked(X, X, Bs) -> Bs.
-unify_walked(X, Y, Bs) | ?X => !(yes := occurs_under(X, Y, Bs)) -> [bind(X, Y) | Bs].
-unify_walked(X, Y, Bs) | ?Y => !(yes := occurs_under(Y, X, Bs)) -> [bind(Y, X) | Bs].
-unify_walked(X, Y, Bs) | X =.. [F | As], Y =.. [F | Cs] => R := unify_all(As, Cs, Bs) -> R.
-unify_all([], [], Bs) -> Bs.
-unify_all([A | As], [C | Cs], Bs) => Bs1 := unify(A, C, Bs), R := unify_all(As, Cs, Bs1) -> R.
+% R is what A and B become when they are made the same. It does not hold if they cannot be. Unlike A = B it leaves A
+% and B as they are: the bindings that make them the same are a list, [bind(Variable, Value), ...], that unify finds
+% and resolve puts into an expr.
+unified(A, B, R) => unify(A, B, [], Bs), resolve(A, Bs, R).
 
-% What T stands for under the bindings: itself, unless it is a variable the bindings give a value.
-walk(T, Bs) | ?T, found(V) := lookup(T, Bs) => R := walk(V, Bs) -> R.
-walk(T, _) -> T.
-lookup(V, [bind(V, T) | _]) -> found(T).
-lookup(V, [_ | Bs]) => R := lookup(V, Bs) -> R.
+% Out is the bindings that make A and B the same on top of the bindings Bs.
+unify(A, B, Bs, Out) => walk(A, Bs, X), walk(B, Bs, Y), unify_walked(X, Y, Bs, Out).
+unify_walked(X, X, Bs, Out) => Out = Bs.
+unify_walked(X, Y, Bs, Out) | ?X => !occurs_under(X, Y, Bs), Out = [bind(X, Y) | Bs].
+unify_walked(X, Y, Bs, Out) | ?Y => !occurs_under(Y, X, Bs), Out = [bind(Y, X) | Bs].
+unify_walked(X, Y, Bs, Out) => X =.. [F | As], Y =.. [F | Cs], unify_all(As, Cs, Bs, Out).
+unify_all([], [], Bs, Out) => Out = Bs.
+unify_all([A | As], [C | Cs], Bs, Out) => unify(A, C, Bs, Bs1), unify_all(As, Cs, Bs1, Out).
+
+% W is what T stands for under the bindings: T itself, unless it is a variable the bindings give a value.
+walk(T, Bs, W) | ?T, lookup(T, Bs, V) => walk(V, Bs, W).
+walk(T, _, W) => W = T.
+lookup(V, [bind(V, T) | _], Found) => Found = T.
+lookup(V, [_ | Bs], Found) => lookup(V, Bs, Found).
 
 % The variable V is T or is somewhere inside it, under the bindings.
-occurs_under(V, T, Bs) => W := walk(T, Bs), R := occurs_under_walked(V, W, Bs) -> R.
-occurs_under_walked(V, V, _) -> yes.
-occurs_under_walked(V, W, Bs) | W =.. [_ | Args] => R := occurs_under_any(V, Args, Bs) -> R.
-occurs_under_any(V, [T | _], Bs) | yes := occurs_under(V, T, Bs) -> yes.
-occurs_under_any(V, [_ | Ts], Bs) => R := occurs_under_any(V, Ts, Bs) -> R.
+occurs_under(V, T, Bs) => walk(T, Bs, W), occurs_under_walked(V, W, Bs).
+occurs_under_walked(V, V, _).
+occurs_under_walked(V, W, Bs) => W =.. [_ | Args], occurs_under_any(V, Args, Bs).
+occurs_under_any(V, [T | _], Bs) | occurs_under(V, T, Bs).
+occurs_under_any(V, [_ | Ts], Bs) => occurs_under_any(V, Ts, Bs).
 
-% T with every variable the bindings give a value replaced by that value, all the way down.
-resolve(T, Bs) => W := walk(T, Bs), R := resolve_walked(W, Bs) -> R.
-resolve_walked(W, _) | ?W -> W.
-resolve_walked(W, Bs) | W =.. [F | Args] => Rs := resolve_all(Args, Bs), R =.. [F | Rs] -> R.
-resolve_all([], _) -> [].
-resolve_all([T | Ts], Bs) => R := resolve(T, Bs), Rs := resolve_all(Ts, Bs) -> [R | Rs].
+% R is T with every variable the bindings give a value replaced by that value, all the way down.
+resolve(T, Bs, R) => walk(T, Bs, W), resolve_walked(W, Bs, R).
+resolve_walked(W, _, R) | ?W => R = W.
+resolve_walked(W, Bs, R) => W =.. [F | Args], resolve_all(Args, Bs, Rs), R =.. [F | Rs].
+resolve_all([], _, Rs) => Rs = [].
+resolve_all([T | Ts], Bs, Out) => resolve(T, Bs, R), resolve_all(Ts, Bs, Rs), Out = [R | Rs].

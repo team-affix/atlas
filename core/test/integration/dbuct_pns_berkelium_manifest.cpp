@@ -101,29 +101,22 @@ struct DbuctPnsBerkeliumManifestIntegrationTest : public ::testing::Test {
         return pool.make_functor(k_not_functor_id, {negated});
     }
 
-    const expr* call(const expr* pattern, const expr* called) {
-        return pool.make_functor(k_call_functor_id, {pattern, called});
-    }
-
-    // known(T) | !?T -> yes.
-    // number(z) -> yes.
-    // number(T) | !?T, T =.. [s, N] => R := number(N) -> R.
+    // known(T) | !?T.
+    // number(z).
+    // number(T) | !?T => T =.. [s, N], number(N).
     // Without the !?T an unbound T would be built into s(N) with N unbound, and so on without end.
     void push_functions() {
-        const expr* yes = fun("yes", {});
-        functions.push({.head = fun("known", {var(0)}), .guard = {negation(is_variable(var(0)))}, .steps = {},
-                        .result = yes, .var_count = 1});
-        functions.push({.head = fun("number", {fun("z", {})}), .guard = {}, .steps = {}, .result = yes,
-                        .var_count = 0});
+        functions.push({.head = fun("known", {var(0)}), .guard = {negation(is_variable(var(0)))}, .body = {},
+                        .var_count = 1});
+        functions.push({.head = fun("number", {fun("z", {})}), .guard = {}, .body = {}, .var_count = 0});
         const expr* name_and_argument = pool.make_functor(
             k_cons_functor_id,
             {fun("s", {}), pool.make_functor(k_cons_functor_id, {var(1), pool.make_functor(k_nil_functor_id, {})})});
         functions.push({.head = fun("number", {var(0)}),
-                        .guard = {negation(is_variable(var(0))),
-                                  pool.make_functor(k_decompose_functor_id, {var(0), name_and_argument})},
-                        .steps = {call(var(2), fun("number", {var(1)}))},
-                        .result = var(2),
-                        .var_count = 3});
+                        .guard = {negation(is_variable(var(0)))},
+                        .body = {pool.make_functor(k_decompose_functor_id, {var(0), name_and_argument}),
+                                 fun("number", {var(1)})},
+                        .var_count = 2});
     }
 
     // add(X, Y, 6), add(Y, Z, 4): five models.
@@ -212,12 +205,12 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, GuardsLeaveTheAnswersUnchanged)
     push_functions();
     guides_in_order.push({.goal = fun("add", {var(0), var(1), var(2)}),
                           .companions = {},
-                          .guard = {call(fun("yes", {}), fun("number", {var(2)})), is_variable(var(0))},
+                          .guard = {fun("number", {var(2)}), is_variable(var(0))},
                           .var_count = 3});
     guides_in_order.push({.goal = fun("add", {var(0), var(1), var(2)}),
                           .companions = {fun("add", {var(1), var(3), var(4)})},
-                          .guard = {call(fun("yes", {}), fun("known", {var(4)})),
-                                    negation(call(fun("yes", {}), fun("number", {var(1)})))},
+                          .guard = {fun("known", {var(4)}),
+                                    negation(fun("number", {var(1)}))},
                           .var_count = 5});
     guides_in_order.push({.goal = var(0), .companions = {}, .guard = {fun("nobody_wrote_this", {var(0)})},
                           .var_count = 1});
@@ -234,10 +227,10 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AGuardDecidesWhetherItsGuideApp
     };
     const std::vector<guarded_case> cases{
         {.guard = {is_variable(var(0))}, .decided = 0},
-        {.guard = {negation(call(fun("yes", {}), fun("known", {var(0)})))}, .decided = 0},
-        {.guard = {call(fun("yes", {}), fun("known", {var(0)}))}, .decided = 1},
-        {.guard = {call(fun("yes", {}), fun("number", {var(0)}))}, .decided = 1},
-        {.guard = {is_variable(var(0)), call(fun("yes", {}), fun("nobody_wrote_this", {}))}, .decided = 1},
+        {.guard = {negation(fun("known", {var(0)}))}, .decided = 0},
+        {.guard = {fun("known", {var(0)})}, .decided = 1},
+        {.guard = {fun("number", {var(0)})}, .decided = 1},
+        {.guard = {is_variable(var(0)), fun("nobody_wrote_this", {})}, .decided = 1},
     };
     for (size_t index = 0; index < cases.size(); ++index) {
         db two_goals;

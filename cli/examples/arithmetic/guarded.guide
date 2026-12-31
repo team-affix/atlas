@@ -1,12 +1,12 @@
 % The guides of arithmetic.guide with guards in place of shapes. Pass it with
 % --guide cli/examples/arithmetic/guarded.guide --functions cli/examples/arithmetic/terms.fn.
 %
-% A guard looks at what the goals' variables are bound to right now. Without the functions, known gives nothing and no
+% A guard looks at what the goals' variables are bound to right now. Without the functions, known never holds and no
 % line here applies.
 
 % Pick a number that is still unknown from a known bound, while a mul is waiting for it.
-lt(X, N) & mul(X, _, _) | ?X, yes := known(N).
-lt(Y, N) & mul(_, Y, _) | ?Y, yes := known(N).
+lt(X, N) & mul(X, _, _) | ?X, known(N).
+lt(Y, N) & mul(_, Y, _) | ?Y, known(N).
 
 % Split a known sum that a mul feeds into.
-add(W, Y, Z) & mul(_, Y, W) | yes := known(Z).
+add(W, Y, Z) & mul(_, Y, W) | known(Z).

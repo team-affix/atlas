@@ -37,7 +37,7 @@ FUNCTION_VISITOR::function_visitor(IMakeFunctor& make_functor, IMakeVar& make_va
     , functor_map_(functor_map)
     , next_functor_id_(next_functor_id) {}
 
-// The guard is whatever follows the bar and the steps whatever follows the arrow, so the two are told apart by which
+// The guard is whatever follows the bar and the body whatever follows the arrow, so the two are told apart by which
 // of them was written.
 FUNCTION_VISITOR_TEMPLATE
 antlrcpp::Any FUNCTION_VISITOR::visitFunction(CHCParser::FunctionContext* ctx) {
@@ -47,15 +47,14 @@ antlrcpp::Any FUNCTION_VISITOR::visitFunction(CHCParser::FunctionContext* ctx) {
     const expr* head = std::any_cast<const expr*>(ev.visit(ctx->functor()));
     function_body_visitor bv(make_functor_, make_var_, local_seq, var_map, functor_map_, next_functor_id_);
     std::vector<const expr*> guard;
-    std::vector<const expr*> steps;
+    std::vector<const expr*> body;
     const bool guarded = ctx->BAR() != nullptr;
-    const bool stepped = ctx->ARROW() != nullptr;
+    const bool bodied = ctx->ARROW() != nullptr;
     if (guarded)
         guard = std::any_cast<std::vector<const expr*>>(bv.visitFunctionBody(ctx->functionBody(0)));
-    if (stepped)
-        steps = std::any_cast<std::vector<const expr*>>(bv.visitFunctionBody(ctx->functionBody(guarded ? 1 : 0)));
-    const expr* result = std::any_cast<const expr*>(bv.visitFunctionResult(ctx->functionResult()));
-    return function_case{.head = head, .guard = std::move(guard), .steps = std::move(steps), .result = result,
+    if (bodied)
+        body = std::any_cast<std::vector<const expr*>>(bv.visitFunctionBody(ctx->functionBody(guarded ? 1 : 0)));
+    return function_case{.head = head, .guard = std::move(guard), .body = std::move(body),
                          .var_count = local_seq.peek()};
 }
 

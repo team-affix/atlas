@@ -407,7 +407,7 @@ after an `&`, then optionally a bar and a guard that must hold.
 ```
 lt(X, suc(_)).                        % take an lt whose bound is known
 lt(X, suc(_)) & mul(X, _, _).         % the same, but only while a mul is waiting for X
-lt(X, N) & mul(X, _, _) | yes := ground(N).  % the same, but only if the bound has no unbound variable in it
+lt(X, N) & mul(X, _, _) | ground(N).  % the same, but only if the bound has no unbound variable in it
 ```
 
 `--guide PATH` reads a file, and can be repeated. The files are joined in the order given into one list, and in guides,
@@ -438,8 +438,9 @@ cost more when many goals are active.
 
 ### Functions
 
-A guard is a list of conditions about the exprs the guide matched, and all of them must hold. There are five conditions,
-all built in. A function from a function file is called only on the right of a `:=`.
+A guard is a list of conditions about the exprs the guide matched, and all of them must hold. Four conditions are
+built in. Any other condition is a call of a function from a function file. A function is a relation: a call holds
+or does not, and it hands something back by unifying its arguments.
 
 | Condition | Holds if |
 |---|---|
@@ -448,70 +449,70 @@ all built in. A function from a function file is called only on the right of a `
 | `A = B` | A and B unify |
 | `T =.. [F \| Args]` | T is a functor, and the list unifies with its name followed by its arguments |
 | `T =.. [f, A, B]` | T is unbound, and the list is a name followed by arguments: T is bound to `f(A, B)` |
-| `P := name(...)` | the function call gives a result, and P unifies with it |
+| `name(...)` | the call of the function holds |
 
-**Unifying.** `=`, `=..` and `:=` unify as the search does, occurs check included, and so they bind variables, also
+**Unifying.** `=` and `=..` unify as the search does, occurs check included, and so they bind variables, also
 variables of the search and variables a caller passed in. The bindings are kept in a store of the guides' own
 (`trailed_bind_map` over a `pns_overlay_bind_map`): the search's bindings are read and never changed.
 
-- What a condition bound is seen by the conditions after it, and by the caller of the function it is in.
+- What a condition bound is seen by the conditions after it, and by the caller of the function it is in. That is how
+  a call hands something back.
 - A unification that fails leaves nothing bound (`rollback_unifier`).
-- What a list of conditions bound is taken back if the list does not hold as a whole: a guard that fails, steps
-  that fail after their case decided the call, a guide's guard before another goal is tried for a companion.
-- What a `!C` bound is taken back after it, whether C held or not.
+- What a list of conditions bound is taken back if the list does not hold as a whole: a guard that fails, a body
+  that fails, a guide's guard before another goal is tried for a companion.
+- What a `!C` bound is taken back after it, whether C held or not. So `!!C` asks whether C holds and keeps nothing.
 - Everything is taken back once the guide has been asked.
 
 **Function files.** `--functions PATH` reads a file, and can be repeated. Each line is one case of a function: a head,
-then optionally a bar and a guard, then optionally `=>` and steps, then `->` and the result (`CHC.g4`, rule
-`functions`). A guard and steps are lists of the conditions above. Every case has a result.
-`cli/examples/arithmetic/terms.fn` is an example, and `cli/examples/arithmetic/guarded.guide` has guides that call it.
+then optionally a bar and a guard, then optionally `=>` and a body (`CHC.g4`, rule `functions`). A guard and a body
+are lists of the conditions above. `cli/examples/arithmetic/terms.fn` is an example, and
+`cli/examples/arithmetic/guarded.guide` has guides that call it.
 
 ```
-known(T) | !?T -> yes.
+known(T) | !?T.
 
-less(zero, suc(_)) -> yes.
-less(suc(X), suc(Y)) => R := less(X, Y) -> R.
+less(zero, suc(_)).
+less(suc(X), suc(Y)) => less(X, Y).
 
-min(X, Y) | yes := less(X, Y) -> X.
-min(X, Y) -> Y.
+min(X, Y, M) | less(X, Y) => M = X.
+min(_, Y, M) => M = Y.
 
-plus(zero, Y) -> Y.
-plus(suc(X), Y) => R := plus(X, Y) -> suc(R).
+plus(zero, Y, Z) => Z = Y.
+plus(suc(X), Y, Z) => plus(X, Y, R), Z = suc(R).
 
-times(zero, _) -> zero.
-times(suc(X), Y) => P := times(X, Y), R := plus(Y, P) -> R.
+times(zero, _, Z) => Z = zero.
+times(suc(X), Y, Z) => times(X, Y, P), plus(Y, P, Z).
 ```
 
 **How a call is decided** (`function_evaluator`). The cases of the function are tried in the order they were read. The
-first case whose head matches the call and whose guard holds decides it, and no later case is tried. If that case's
-steps all hold, the call gives the case's result. If one does not, the call gives nothing.
+first case whose head matches the call and whose guard holds decides it, and no later case is tried. The call holds
+if that case's body does.
 
 | Part | Means |
 |---|---|
 | `head` | what the call is matched against |
 | `\| guard` | whether this case decides the call; if it does not hold, the next case is tried |
-| `=> steps` | what is evaluated once the case decides the call |
-| `-> result` | the expr the call gives |
+| `=> body` | what must hold for the call to hold, once the case decides it |
 
-- The result, the arguments of a call and the patterns are exprs as they are written. Nothing in them is evaluated, so
-  a call is never written inside another expr: `suc(R)` as a result is the functor `suc` around what R stands for.
-- `yes` in the examples is an atom like any other. A function that only answers a question gives some atom, and the
-  caller asks with `yes := known(N)`.
 - A head is matched like a guide's goal: one way, under the current bindings, and a variable used twice must stand
   for the same expr. An unbound variable does not match `suc(_)`, and matching a head binds nothing but the
   variables of its own case.
-- A call no case decides gives nothing, so its `:=` does not hold. That includes a function nobody wrote, and a call
-  with another number of arguments.
-- A variable must have a value where it is asked about with `?`, passed to a call or given as the result: it is in
-  the head (in a guide, in the goal or a companion), or in an earlier `=`, `=..` or pattern of a `:=`. Otherwise the
-  file is refused when it is read. A variable that is first written under a `!` is forgotten after the `!`.
+- So what a function hands back is written as a variable in the head and unified in the body, as Z is in `plus`.
+  A head `plus(suc(X), Y, suc(R))` would not match a call whose third argument is still unbound.
+- The arguments of a call are exprs as they are written. A call is never written inside another expr.
+- A call no case decides does not hold. That includes a function nobody wrote, and a call with another number of
+  arguments.
+- A variable asked about with `?` must have been written before: in the head (in a guide, in the goal or a
+  companion) or in an earlier condition. Otherwise the file is refused when it is read. A variable that is first
+  written under a `!` is forgotten after the `!`.
 - A `=..` with an unbound left side builds: the first element of the list must stand for a name (a functor without
   arguments) and the list must end, or the `=..` does not hold. So `T =.. [F | Args]` does not hold for an unbound
   T, and `T =.. [s, N]` binds an unbound T to `s(N)`. A function that only means to look at T, and calls itself on
   N, never ends on an unbound T unless its guard starts with `!?T`.
 - Nothing stops a function that never ends.
-- `terms.fn` has `unified(A, B)`, which gives what A and B become when they are made the same, or nothing if they
-  cannot be. Unlike `=` it binds nothing: `unify` gives the bindings as a list, and `resolve` puts them into an expr.
+- `terms.fn` has `unified(A, B, R)`: R is what A and B become when they are made the same, and it does not hold if
+  they cannot be. Unlike `=` it leaves A and B as they are: `unify` finds the bindings as a list, and `resolve` puts
+  them into an expr.
 
 A line like `less(zero, suc(_)).` is a fact in a `.chc` file and a guide in a guide file. The file it is in says which.
 A function is never used to solve a goal, and a rule is never called by a guard, so a problem and a function file can
