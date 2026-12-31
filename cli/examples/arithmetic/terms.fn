@@ -1,8 +1,8 @@
 % Functions about exprs in general, for the guards of guide files. Pass it with
 % --functions cli/examples/arithmetic/terms.fn.
 %
-% A function only looks: it gives a result or nothing, and it never binds a variable of the search. Each of these
-% gives yes or nothing.
+% A function only looks: it gives a result or nothing, and it never binds a variable of the search. Each of the first
+% ones gives yes or nothing.
 
 % T is not an unbound variable.
 known(T) | !?T -> yes.
@@ -30,3 +30,36 @@ any_apart([A | _], [B | _]) | yes := apart(A, B) -> yes.
 any_apart([_ | As], [_ | Bs]) => R := any_apart(As, Bs) -> R.
 any_apart([], [_ | _]) -> yes.
 any_apart([_ | _], []) -> yes.
+
+% What A and B become when they are made the same, or nothing if they cannot be. Nothing is bound: the bindings that
+% make them the same are a list, [bind(Variable, Value), ...], that unify gives and resolve puts into an expr.
+unified(A, B) => Bs := unify(A, B, []), R := resolve(A, Bs) -> R.
+
+% The bindings that make A and B the same on top of the bindings Bs.
+unify(A, B, Bs) => X := walk(A, Bs), Y := walk(B, Bs), R := unify_walked(X, Y, Bs) -> R.
+unify_walked(X, X, Bs) -> Bs.
+unify_walked(X, Y, Bs) | ?X => !(yes := occurs_under(X, Y, Bs)) -> [bind(X, Y) | Bs].
+unify_walked(X, Y, Bs) | ?Y => !(yes := occurs_under(Y, X, Bs)) -> [bind(Y, X) | Bs].
+unify_walked(X, Y, Bs) | X =.. [F | As], Y =.. [F | Cs] => R := unify_all(As, Cs, Bs) -> R.
+unify_all([], [], Bs) -> Bs.
+unify_all([A | As], [C | Cs], Bs) => Bs1 := unify(A, C, Bs), R := unify_all(As, Cs, Bs1) -> R.
+
+% What T stands for under the bindings: itself, unless it is a variable the bindings give a value.
+walk(T, Bs) | ?T, found(V) := lookup(T, Bs) => R := walk(V, Bs) -> R.
+walk(T, _) -> T.
+lookup(V, [bind(V, T) | _]) -> found(T).
+lookup(V, [_ | Bs]) => R := lookup(V, Bs) -> R.
+
+% The variable V is T or is somewhere inside it, under the bindings.
+occurs_under(V, T, Bs) => W := walk(T, Bs), R := occurs_under_walked(V, W, Bs) -> R.
+occurs_under_walked(V, V, _) -> yes.
+occurs_under_walked(V, W, Bs) | W =.. [_ | Args] => R := occurs_under_any(V, Args, Bs) -> R.
+occurs_under_any(V, [T | _], Bs) | yes := occurs_under(V, T, Bs) -> yes.
+occurs_under_any(V, [_ | Ts], Bs) => R := occurs_under_any(V, Ts, Bs) -> R.
+
+% T with every variable the bindings give a value replaced by that value, all the way down.
+resolve(T, Bs) => W := walk(T, Bs), R := resolve_walked(W, Bs) -> R.
+resolve_walked(W, _) | ?W -> W.
+resolve_walked(W, Bs) | W =.. [F | Args] => Rs := resolve_all(Args, Bs), R =.. [F | Rs] -> R.
+resolve_all([], _) -> [].
+resolve_all([T | Ts], Bs) => R := resolve(T, Bs), Rs := resolve_all(Ts, Bs) -> [R | Rs].

@@ -133,12 +133,30 @@ TEST_F(FunctionBodyVisitorTest, ANegatedDecompositionMayBeWrittenInParentheses) 
     EXPECT_THAT(read, ElementsAre(pool->make_functor(k_not_functor_id, {decomposition})));
 }
 
+TEST_F(FunctionBodyVisitorTest, ANewVariableOnTheLeftOfADecompositionIsGivenAValueByItsList) {
+    const std::vector<const expr*> read = visit("T =.. [pair, X, Y], yes := same(T, X)");
+    const expr* built = pool->make_var(2);
+    const expr* nil = pool->make_functor(k_nil_functor_id, {});
+    const expr* args = pool->make_functor(k_cons_functor_id, {x(), pool->make_functor(k_cons_functor_id, {y(), nil})});
+    const expr* list = pool->make_functor(k_cons_functor_id, {fun("pair", {}), args});
+    const expr* same = fun("same", {built, x()});
+    EXPECT_THAT(read, ElementsAre(pool->make_functor(k_decompose_functor_id, {built, list}),
+                                  call(fun("yes", {}), same)));
+}
+
+TEST_F(FunctionBodyVisitorTest, OnlyOneSideOfADecompositionMayHaveNewVariables) {
+    EXPECT_THROW(visit("T =.. [F | Args]"), std::runtime_error);
+    EXPECT_THROW(visit("T =.. [pair, T]"), std::runtime_error);
+    EXPECT_THROW(visit("T =.. [pair, _]"), std::runtime_error);
+    EXPECT_THROW(visit("pair(X, T) =.. [pair, X, Y]"), std::runtime_error);
+    EXPECT_NO_THROW(visit("T =.. [pair, X], pair(X) =.. [F | _], U =.. [F, T]"));
+}
+
 TEST_F(FunctionBodyVisitorTest, AVariableWithoutAValueIsRefusedWhereverItIsUsed) {
     EXPECT_THROW(visit("?Z"), std::runtime_error);
     EXPECT_THROW(visit("yes := less(X, Z)"), std::runtime_error);
     EXPECT_THROW(visit("yes := less(X, _)"), std::runtime_error);
     EXPECT_THROW(visit("R := less(X, R)"), std::runtime_error);
-    EXPECT_THROW(visit("Z =.. [F | Args]"), std::runtime_error);
     EXPECT_THROW(visit("!(yes := less(Z, X))"), std::runtime_error);
 }
 

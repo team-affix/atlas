@@ -447,6 +447,7 @@ from a function file is called only on the right of a `:=`.
 | `?X` | X is an unbound variable right now |
 | `!C` | the condition C does not hold |
 | `T =.. [F \| Args]` | T is a functor right now, and the list matches its name followed by its arguments |
+| `T =.. [f, A, B]` | T is a new variable, and the list is a name followed by arguments: T becomes `f(A, B)` |
 | `P := name(...)` | the function call gives a result, and the pattern P matches it |
 
 **Function files.** `--functions PATH` reads a file, and can be repeated. Each line is one case of a function: a head,
@@ -489,12 +490,19 @@ steps all hold, the call gives the case's result. If one does not, the call give
   for the same expr. An unbound variable of the search does not match `suc(_)`.
 - A call no case decides gives nothing, so its `:=` does not hold. That includes a function nobody wrote, and a call
   with another number of arguments.
-- A variable must have a value where it is used: it is in the head (in a guide, in the goal or a companion), in the
-  list of an earlier `=..`, or in the pattern of an earlier `:=`. Otherwise the file is refused when it is read. What
-  a `=..` or a `:=` gives a value under a `!` is forgotten after the `!`.
+- A variable must have a value where it is used: it is in the head (in a guide, in the goal or a companion), in an
+  earlier `=..`, or in the pattern of an earlier `:=`. Otherwise the file is refused when it is read. What a `=..` or
+  a `:=` gives a value under a `!` is forgotten after the `!`.
+- A `=..` runs one way or the other, and the file says which. If the left side is a variable that has no value yet,
+  the list builds it: every variable of the list must have a value, its first element must stand for a name (a
+  functor without arguments), and it must be a list that ends, or the `=..` does not hold. Otherwise the left side is
+  taken apart, and it is the list that may have new variables. New variables on both sides are refused. An unbound
+  variable of the search is neither taken apart nor built into.
 - In the list of a `=..` and the pattern of a `:=`, a variable that has a value already is compared, and the others
   are given their value.
 - Nothing stops a function that never ends.
+- `terms.fn` has `unified(A, B)`, which gives what A and B become when they are made the same, or nothing if they
+  cannot be. It binds nothing: `unify` gives the bindings as a list, and `resolve` puts them into an expr.
 
 A line like `less(zero, suc(_)).` is a fact in a `.chc` file and a guide in a guide file. The file it is in says which.
 A function is never used to solve a goal, and a rule is never called by a guard, so a problem and a function file can
@@ -502,6 +510,7 @@ both use a name.
 
 **What evaluating touches.** Each case that is tried, and each guide whose guard is evaluated, gets a frame of its own,
 as a rule does when it is resolved with. These frames, the bindings of their variables (`pattern_variable_binder`), and
-the lists `=..` makes are kept in stores of the guides' own: a `frame_bump_allocator` that starts far above the search's
-frames, a `pns_overlay_bind_map` laid over the search's binding log, and an `expr_pool`. The frames and bindings are
-dropped after each guide is asked. The search's own stores are only read.
+the lists and functors `=..` makes are kept in stores of the guides' own: a `frame_bump_allocator` that starts far
+above the search's frames, a `pns_overlay_bind_map` laid over the search's binding log, and an `expr_pool`. Nothing is
+dropped when a call returns: the frames and bindings are all dropped after each guide is asked. The search's own
+stores are only read.

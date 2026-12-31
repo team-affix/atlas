@@ -266,6 +266,56 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AGuardDecidesWhetherItsGuideApp
     }
 }
 
+// first(X) & tag(T, _) | T =.. [name]. takes first before second, and second(_). comes after it. Two tags are waiting,
+// a and b, each until X is known. Whichever of them the companion is matched with first, the guard holds for only one
+// of the two names, so for one of them it must fail and the other tag must be tried. No tag is named c, so then first
+// is not taken first.
+TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AnotherGoalIsTriedForACompanionWhenTheGuardDoesNotHold) {
+    struct named_case {
+        const char* name;
+        subgoal_id decided;
+    };
+    const std::vector<named_case> cases{{.name = "a", .decided = 0}, {.name = "b", .decided = 0},
+                                        {.name = "c", .decided = 1}};
+    for (const named_case& tried : cases) {
+        db tagged;
+        for (const char* name : {"first", "second"}) {
+            for (size_t value = 0; value < 2; ++value)
+                tagged.push(rule{fun(name, {peano(value)}), {}, 0});
+        }
+        for (const char* name : {"a", "b"}) {
+            for (size_t value = 0; value < 2; ++value)
+                tagged.push(rule{fun("tag", {fun(name, {}), peano(value)}), {}, 0});
+        }
+        initial_goal_exprs goals;
+        goals.push(fun("first", {var(0)}));
+        goals.push(fun("second", {var(0)}));
+        goals.push(fun("tag", {fun("a", {}), var(0)}));
+        goals.push(fun("tag", {fun("b", {}), var(0)}));
+        const expr* only_the_name = pool.make_functor(
+            k_cons_functor_id, {fun(tried.name, {}), pool.make_functor(k_nil_functor_id, {})});
+        guide_store tagged_guides;
+        tagged_guides.push({.goal = fun("first", {var(0)}),
+                            .companions = {fun("tag", {var(1), var(2)})},
+                            .guard = {pool.make_functor(k_decompose_functor_id, {var(1), only_the_name})},
+                            .var_count = 3});
+        tagged_guides.push({.goal = fun("second", {var(0)}), .companions = {}, .guard = {}, .var_count = 1});
+        dbuct_pns_berkelium_runtime berkelium{tagged, goals, 1, k_budget, 1, k_exploration_constant, k_grant_k,
+                                              tagged_guides, functions};
+        size_t decision_count = 0;
+        while (berkelium.next()) {
+            if (!berkelium.solved())
+                continue;
+            const lemma decisions = berkelium.derive_decision_lemma();
+            for (const resolution_lineage* decision : decisions.get_resolutions()) {
+                EXPECT_EQ(decision->parent->idx, tried.decided) << "name " << tried.name;
+                ++decision_count;
+            }
+        }
+        EXPECT_GT(decision_count, 0) << "name " << tried.name;
+    }
+}
+
 // The endless recursion is always the goal the guide names. The tree still gives the other rule its turn.
 TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AGuideThatFollowsAnEndlessGoalHidesNoSolution) {
     push_naturals();

@@ -1,1 +1,2 @@
 known(T) | !?T -> yes.
+less(_, _) -> no.

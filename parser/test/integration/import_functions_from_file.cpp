@@ -42,12 +42,15 @@ TEST_F(ImportFunctionsFromFileTest, FilesAddUpInTheOrderTheyAreRead) {
                 ElementsAre(function_case{.head = below, .guard = {}, .steps = {}, .result = yes, .var_count = 1},
                             function_case{.head = step, .guard = {},
                                           .steps = {pool->make_functor(k_call_functor_id, {r, smaller})},
-                                          .result = r, .var_count = 3}));
+                                          .result = r, .var_count = 3},
+                            function_case{.head = pool->make_functor(less, {x, y}), .guard = {}, .steps = {},
+                                          .result = pool->make_functor(functor_map.at("no"), {}), .var_count = 2}))
+        << "the case of the second file comes after those of the first";
     EXPECT_THAT(imported.list_cases(known, 1),
                 ElementsAre(function_case{.head = pool->make_functor(known, {x}),
                                           .guard = {pool->make_functor(k_not_functor_id, {is_variable})},
                                           .steps = {}, .result = yes, .var_count = 1}));
-    EXPECT_EQ(next_functor_id, 15) << "less, yes and known are the only new functors";
+    EXPECT_EQ(next_functor_id, 16) << "less, yes, known and no are the only new functors";
 }
 
 TEST_F(ImportFunctionsFromFileTest, AMissingFileThrows) {

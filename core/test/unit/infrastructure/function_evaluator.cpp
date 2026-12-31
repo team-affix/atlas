@@ -42,6 +42,10 @@ struct MockMakeFunctor {
     MOCK_METHOD(const expr*, make_functor, (uint32_t, const std::vector<const expr*>&));
 };
 
+struct MockMakeVar {
+    MOCK_METHOD(const expr*, make_var, (uint32_t));
+};
+
 struct FunctionEvaluatorTest : public ::testing::Test {
     static constexpr uint32_t k_called = 20;
     static constexpr uint32_t k_caller_frame = 100;
@@ -90,6 +94,12 @@ struct FunctionEvaluatorTest : public ::testing::Test {
     expr rest_b{expr::functor{k_cons_functor_id, {&argument_b, &nil}}};
     expr rest_a{expr::functor{k_cons_functor_id, {&argument_a, &rest_b}}};
     expr name_and_args{expr::functor{k_cons_functor_id, {&name, &rest_a}}};
+    expr open_rest{expr::functor{k_cons_functor_id, {&argument_a, &other_variable}}};
+    expr open_list{expr::functor{k_cons_functor_id, {&name, &open_rest}}};
+    expr composition{expr::functor{k_decompose_functor_id, {&variable, &open_list}}};
+    expr functor_named_list{expr::functor{k_cons_functor_id, {&solver_functor, &nil}}};
+    expr composition_named_by_functor{expr::functor{k_decompose_functor_id, {&variable, &functor_named_list}}};
+    expr composition_from_atom{expr::functor{k_decompose_functor_id, {&variable, &atom}}};
     framed_expr bound_to{&solver_functor, 7};
     matched_t matched{bound_to};
     std::vector<function_case> no_cases;
@@ -100,9 +110,11 @@ struct FunctionEvaluatorTest : public ::testing::Test {
     NiceMock<MockBindPatternVariables> binder;
     NiceMock<MockWhnf> bindings;
     NiceMock<MockMakeFunctor> exprs;
+    NiceMock<MockMakeVar> variables;
     function_evaluator<NiceMock<MockListFunctionCases>, NiceMock<MockTryMatch>, NiceMock<MockBumpFrame>,
-                       NiceMock<MockBindPatternVariables>, NiceMock<MockWhnf>, NiceMock<MockMakeFunctor>>
-        evaluator{functions, patterns, frames, binder, bindings, exprs};
+                       NiceMock<MockBindPatternVariables>, NiceMock<MockWhnf>, NiceMock<MockMakeFunctor>,
+                       NiceMock<MockMakeVar>>
+        evaluator{functions, patterns, frames, binder, bindings, exprs, variables};
 };
 
 }
@@ -218,9 +230,56 @@ TEST_F(FunctionEvaluatorTest, AllHoldOnlyIfEachDoes) {
     EXPECT_FALSE(evaluator.holds_all({&is_variable, &is_not_variable}, k_caller_frame));
 }
 
-TEST_F(FunctionEvaluatorTest, AVariableCannotBeDecomposed) {
+TEST_F(FunctionEvaluatorTest, AnUnboundVariableOfTheSearchIsNeitherDecomposedNorComposed) {
+    ON_CALL(bindings, whnf(framed_expr{&variable, k_caller_frame})).WillByDefault(Return(framed_expr{&variable, 7}));
     EXPECT_CALL(binder, bind_pattern_variables(_, _)).Times(0);
     EXPECT_FALSE(evaluator.holds(&decomposition, k_caller_frame));
+    EXPECT_FALSE(evaluator.holds(&composition, k_caller_frame));
+}
+
+// The line's variable has no value. The list is [name, a | Tail] where Tail is bound to [b] of the search's frame 7,
+// so the two arguments come from different frames.
+struct FunctionEvaluatorComposeTest : public FunctionEvaluatorTest {
+    FunctionEvaluatorComposeTest() {
+        ON_CALL(bindings, whnf(framed_expr{&other_variable, k_caller_frame}))
+            .WillByDefault(Return(framed_expr{&rest_b, 7}));
+        ON_CALL(variables, make_var(0)).WillByDefault(Return(&first_arg_variable));
+        ON_CALL(variables, make_var(1)).WillByDefault(Return(&second_arg_variable));
+        ON_CALL(frames, bump(2)).WillByDefault(Return(k_first_frame));
+        ON_CALL(exprs, make_functor(12, std::vector<const expr*>{&first_arg_variable, &second_arg_variable}))
+            .WillByDefault(Return(&composed));
+    }
+
+    expr first_arg_variable{expr::var{0}};
+    expr second_arg_variable{expr::var{1}};
+    expr composed{expr::functor{12, {&first_arg_variable, &second_arg_variable}}};
+};
+
+TEST_F(FunctionEvaluatorComposeTest, AVariableWithoutAValueBecomesTheFunctorTheListNames) {
+    const matched_t args{framed_expr{&argument_a, k_caller_frame}, framed_expr{&argument_b, 7}};
+    InSequence in_order;
+    EXPECT_CALL(binder, bind_pattern_variables(k_first_frame, Eq(args)));
+    EXPECT_CALL(binder,
+                bind_pattern_variables(k_caller_frame, Eq(matched_t{framed_expr{&composed, k_first_frame}})));
+    EXPECT_TRUE(evaluator.holds(&composition, k_caller_frame));
+}
+
+TEST_F(FunctionEvaluatorComposeTest, AListThatDoesNotEndComposesNothing) {
+    ON_CALL(bindings, whnf(framed_expr{&other_variable, k_caller_frame}))
+        .WillByDefault(Return(framed_expr{&other_variable, 7}));
+    EXPECT_CALL(binder, bind_pattern_variables(_, _)).Times(0);
+    EXPECT_FALSE(evaluator.holds(&composition, k_caller_frame));
+}
+
+TEST_F(FunctionEvaluatorComposeTest, ANameThatIsAVariableOrHasArgumentsComposesNothing) {
+    EXPECT_CALL(binder, bind_pattern_variables(_, _)).Times(0);
+    EXPECT_FALSE(evaluator.holds(&decomposition, k_caller_frame)) << "its list starts with the variable itself";
+    EXPECT_FALSE(evaluator.holds(&composition_named_by_functor, k_caller_frame));
+}
+
+TEST_F(FunctionEvaluatorComposeTest, WhatIsNoListComposesNothing) {
+    EXPECT_CALL(binder, bind_pattern_variables(_, _)).Times(0);
+    EXPECT_FALSE(evaluator.holds(&composition_from_atom, k_caller_frame));
 }
 
 struct FunctionEvaluatorDecomposeTest : public FunctionEvaluatorTest {

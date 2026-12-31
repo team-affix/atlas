@@ -5,12 +5,16 @@
 // takes a functor of any name apart, commits to the first line whose guard holds, gives back what that line's steps
 // computed, and never binds a variable of the search.
 
+#include <fstream>
 #include <map>
 #include <optional>
 #include <random>
+#include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 #include <gtest/gtest.h>
+#include <gmock/gmock.h>
 #include "infrastructure/dbuct_bind_map.hpp"
 #include "infrastructure/expr_pool.hpp"
 #include "infrastructure/frame_bump_allocator.hpp"
@@ -18,6 +22,7 @@
 #include "infrastructure/function_store.hpp"
 #include "infrastructure/functor_names.hpp"
 #include "infrastructure/globalizer.hpp"
+#include "infrastructure/guide_matcher.hpp"
 #include "infrastructure/identical_expr_checker.hpp"
 #include "infrastructure/non_backtracking_var_sequencer.hpp"
 #include "infrastructure/pattern_matcher.hpp"
@@ -30,8 +35,21 @@
 #include "parser/hpp/expr_visitor.hpp"
 #include "parser/hpp/function_body_visitor.hpp"
 #include "parser/hpp/functions_visitor.hpp"
+#include "parser/hpp/guide_visitor.hpp"
+
+using ::testing::NiceMock;
+using ::testing::Return;
+using ::testing::ReturnRef;
 
 namespace {
+
+struct MockListActiveGoals {
+    MOCK_METHOD(const std::set<const goal_lineage*>&, list_active_goals, (), (const));
+};
+
+struct MockGetGoalExpr {
+    MOCK_METHOD(framed_expr, get, (const goal_lineage*), (const));
+};
 
 struct FunctionEvaluationIntegrationTest : public ::testing::Test {
     using binding_log_t   = pns_binding_log<globalizer>;
@@ -40,33 +58,20 @@ struct FunctionEvaluationIntegrationTest : public ::testing::Test {
     using matcher_t       = pattern_matcher<bind_map_t, checker_t>;
     using binder_t        = pattern_variable_binder<globalizer, bind_map_t>;
     using evaluator_t     = function_evaluator<function_store, matcher_t, frame_bump_allocator, binder_t, bind_map_t,
-                                               expr_pool>;
+                                               expr_pool, expr_pool>;
+
+    using guide_matcher_t = guide_matcher<NiceMock<MockListActiveGoals>, NiceMock<MockGetGoalExpr>, matcher_t,
+                                          frame_bump_allocator, binder_t, evaluator_t, bind_map_t,
+                                          frame_bump_allocator>;
 
     static constexpr uint32_t k_search_frame = 0;
 
     FunctionEvaluationIntegrationTest() {
+        std::ifstream terms("cli/examples/arithmetic/terms.fn");
+        std::stringstream terms_text;
+        terms_text << terms.rdbuf();
+        load(terms_text.str());
         load(R"(
-            known(T) | !?T -> yes.
-
-            same(X, X) -> yes.
-
-            ground(T) | T =.. [_ | Args] => R := all_ground(Args) -> R.
-            all_ground([]) -> yes.
-            all_ground([T | Ts]) | yes := ground(T) => R := all_ground(Ts) -> R.
-
-            occurs(X, X) -> yes.
-            occurs(X, T) | T =.. [_ | Args] => R := occurs_any(X, Args) -> R.
-            occurs_any(X, [T | _]) | yes := occurs(X, T) -> yes.
-            occurs_any(X, [_ | Ts]) => R := occurs_any(X, Ts) -> R.
-
-            apart(A, B) | A =.. [F | As], B =.. [G | Bs] => R := functors_apart(F, As, G, Bs) -> R.
-            functors_apart(F, As, F, Bs) => R := any_apart(As, Bs) -> R.
-            functors_apart(_, _, _, _) -> yes.
-            any_apart([A | _], [B | _]) | yes := apart(A, B) -> yes.
-            any_apart([_ | As], [_ | Bs]) => R := any_apart(As, Bs) -> R.
-            any_apart([], [_ | _]) -> yes.
-            any_apart([_ | _], []) -> yes.
-
             less(zero, suc(_)) -> yes.
             less(suc(X), suc(Y)) => R := less(X, Y) -> R.
 
@@ -86,6 +91,14 @@ struct FunctionEvaluationIntegrationTest : public ::testing::Test {
             same_name(A, B) | A =.. [F | _], B =.. [F | _] -> yes.
             binary(T) | T =.. [_, _, _] -> yes.
             constant(T) | T =.. [_] -> yes.
+
+            swap(T) | T =.. [F, A, B] => S =.. [F, B, A] -> S.
+            wrap(T) => W =.. [box, T] -> W.
+            named(F, Args) => T =.. [F | Args] -> T.
+
+            can_unify(A, B) => Bs := unify(A, B, []) -> yes.
+            become_the_same(A, B) => Bs := unify(A, B, []), X := resolve(A, Bs), Y := resolve(B, Bs),
+                                     yes := same(X, Y) -> yes.
 
             first_known([T | _]) | yes := known(T) => R := is_suc(T) -> R.
             first_known([_ | Ts]) => R := first_known(Ts) -> R.
@@ -146,6 +159,43 @@ struct FunctionEvaluationIntegrationTest : public ::testing::Test {
         return held;
     }
 
+    // Asks a guide of one line about a goal of the search, the only active one.
+    bool guide_matches(const std::string& guide_text, const std::string& goal_text) {
+        antlr4::ANTLRInputStream stream(guide_text);
+        CHCLexer lexer(&stream);
+        antlr4::CommonTokenStream tokens(&lexer);
+        CHCParser parser(&tokens);
+        auto* ctx = parser.guide();
+        EXPECT_EQ(parser.getNumberOfSyntaxErrors(), 0) << guide_text;
+        guide_visitor gv{pool, pool, functor_map, next_functor_id};
+        const guide asked = std::any_cast<guide>(gv.visitGuide(ctx));
+        const goal_lineage goal{nullptr, 0};
+        const std::set<const goal_lineage*> active{&goal};
+        ON_CALL(active_goals, list_active_goals()).WillByDefault(ReturnRef(active));
+        ON_CALL(goal_exprs, get(&goal)).WillByDefault(Return(framed_expr{read(goal_text), k_search_frame}));
+        return guides.matches(asked, &goal);
+    }
+
+    // A number as the search writes it: suc around zero that many times.
+    std::string peano(size_t number) {
+        std::string text = "zero";
+        for (size_t i = 0; i < number; ++i)
+            text = "suc(" + text + ")";
+        return text;
+    }
+
+    // A random expr over the search's X, Y and Z, at most that deep.
+    const expr* random_expr(std::mt19937& random, size_t depth) {
+        const std::vector<const expr*> leaves{pool.make_var(0), pool.make_var(1), pool.make_var(2), read("a"),
+                                              read("b")};
+        if (depth == 0 || random() % 3 == 0)
+            return leaves[random() % leaves.size()];
+        const expr* left = random_expr(random, depth - 1);
+        if (random() % 2 == 0)
+            return pool.make_functor(functor_map.at("g"), {left});
+        return pool.make_functor(functor_map.at("f"), {left, random_expr(random, depth - 1)});
+    }
+
     globalizer globalize;
     expr_pool pool;
     expr_pool built_pool;
@@ -160,7 +210,10 @@ struct FunctionEvaluationIntegrationTest : public ::testing::Test {
     matcher_t matcher{bind_map, checker};
     binder_t binder{globalize, bind_map};
     frame_bump_allocator frames{k_first_guide_frame_offset};
-    evaluator_t evaluator{functions, matcher, frames, binder, bind_map, built_pool};
+    evaluator_t evaluator{functions, matcher, frames, binder, bind_map, built_pool, built_pool};
+    NiceMock<MockListActiveGoals> active_goals;
+    NiceMock<MockGetGoalExpr> goal_exprs;
+    guide_matcher_t guides{active_goals, goal_exprs, matcher, frames, binder, evaluator, bind_map, frames};
 };
 
 }
@@ -348,4 +401,108 @@ TEST_F(FunctionEvaluationIntegrationTest, ExprsThatAreApartNeverUnify) {
     }
     EXPECT_GT(apart_count, 100);
     EXPECT_GT(same_count, 0);
+}
+
+TEST_F(FunctionEvaluationIntegrationTest, AListOfANameAndArgumentsBuildsAFunctor) {
+    EXPECT_TRUE(holds("pair(suc(zero), zero) := swap(pair(zero, suc(zero)))"));
+    EXPECT_TRUE(holds("S := swap(f(X, Y)), yes := same(S, f(Y, X))"));
+    EXPECT_TRUE(holds("box(B) := wrap(X), yes := same(B, X), ?B"));
+    EXPECT_TRUE(holds("T := named(f, [X, zero]), yes := same(T, f(X, zero))"));
+    EXPECT_TRUE(holds("zero := named(zero, [])"));
+    EXPECT_TRUE(holds("T := named(f, [a, b]), U := swap(T), f(b, a) := swap(T), T := swap(U)"));
+    EXPECT_FALSE(holds("g(zero) := named(X, [zero])")) << "the name is an unbound variable";
+    bind("X", "g");
+    EXPECT_TRUE(holds("g(zero) := named(X, [zero])"));
+}
+
+TEST_F(FunctionEvaluationIntegrationTest, WhatIsNoNameFollowedByAListThatEndsBuildsNothing) {
+    EXPECT_FALSE(holds("T := named(f(a), [zero])")) << "the name has arguments";
+    EXPECT_FALSE(holds("T := named(f, [zero | X])")) << "the list does not end";
+    EXPECT_FALSE(holds("T := named(f, zero)"));
+    EXPECT_FALSE(holds("T := named(f, X)"));
+}
+
+TEST_F(FunctionEvaluationIntegrationTest, AnUnboundVariableOfTheSearchIsNotBuiltInto) {
+    EXPECT_FALSE(holds("X =.. [f, zero]"));
+    EXPECT_TRUE(holds("?X"));
+    EXPECT_EQ(binding_log.find(var_map.at("X")), nullptr);
+}
+
+TEST_F(FunctionEvaluationIntegrationTest, UnifiedGivesWhatTwoExprsBecomeAndBindsNothing) {
+    EXPECT_TRUE(holds("f(a, b) := unified(f(X, b), f(a, Y))"));
+    EXPECT_TRUE(holds("R := unified(f(X, Y), f(Y, a)), yes := same(R, f(a, a))"));
+    EXPECT_TRUE(holds("R := unified(f(X, g(Y)), f(Z, Z)), yes := same(R, f(g(Y), g(Y)))"));
+    EXPECT_TRUE(holds("R := unified(X, Y), ?R"));
+    EXPECT_FALSE(holds("R := unified(f(X, X), f(a, b))")) << "X cannot be both";
+    EXPECT_FALSE(holds("R := unified(X, suc(X))")) << "X cannot be inside itself";
+    EXPECT_FALSE(holds("R := unified(f(X, Y), f(Y, g(X)))"));
+    EXPECT_FALSE(holds("R := unified(f(a), f(a, b))"));
+    EXPECT_TRUE(holds("?X, ?Y, ?Z"));
+    bind("X", "a");
+    EXPECT_FALSE(holds("R := unified(f(X), f(b))"));
+    EXPECT_TRUE(holds("f(a, a) := unified(f(X, Y), f(Y, X))"));
+    EXPECT_TRUE(holds("?Y"));
+    EXPECT_EQ(binding_log.find(var_map.at("Y")), nullptr);
+}
+
+// The function says two exprs unify exactly when the search's own unifier does, and then they do become the same.
+TEST_F(FunctionEvaluationIntegrationTest, UnifyAgreesWithTheSearchsUnifierOnRandomExprs) {
+    read("f(g(a), b)");
+    const expr* yes = read("yes");
+    std::mt19937 random(1);
+    size_t unified_count = 0;
+    size_t clashed_count = 0;
+    for (size_t i = 0; i < 1500; ++i) {
+        const expr* left = random_expr(random, 3);
+        const expr* right = random_expr(random, 3);
+        const expr* can = pool.make_functor(functor_map.at("can_unify"), {left, right});
+        const expr* become = pool.make_functor(functor_map.at("become_the_same"), {left, right});
+        const uint32_t frame_offset = open_guide_frame();
+        const bool could = evaluator.holds(pool.make_functor(k_call_functor_id, {yes, can}), frame_offset);
+        const bool became = evaluator.holds(pool.make_functor(k_call_functor_id, {yes, become}), frame_offset);
+        bind_map.clear_bindings();
+        frames.reset();
+        dbuct_bind_map<globalizer> scratch{globalize};
+        unifier<globalizer, dbuct_bind_map<globalizer>> real_unifier{globalize, &scratch};
+        auto unification = real_unifier.unify({left, k_search_frame}, {right, k_search_frame});
+        while (!unification.done()) {
+            unification.resume();
+            if (unification.has_yield())
+                unification.consume_yield();
+        }
+        EXPECT_EQ(could, unification.result());
+        EXPECT_EQ(became, could);
+        unified_count += could ? 1 : 0;
+        clashed_count += could ? 0 : 1;
+    }
+    EXPECT_GT(unified_count, 100);
+    EXPECT_GT(clashed_count, 100);
+}
+
+TEST_F(FunctionEvaluationIntegrationTest, PlusAndTimesAgreeWithTheNumbers) {
+    std::mt19937 random(1);
+    for (size_t i = 0; i < 40; ++i) {
+        const size_t left = random() % 7;
+        const size_t right = random() % 7;
+        const std::string arguments = "(" + peano(left) + ", " + peano(right) + ")";
+        EXPECT_TRUE(holds(peano(left + right) + " := plus" + arguments)) << left << " + " << right;
+        EXPECT_TRUE(holds(peano(left * right) + " := times" + arguments)) << left << " * " << right;
+        EXPECT_FALSE(holds(peano(left * right + 1) + " := times" + arguments)) << left << " * " << right;
+    }
+}
+
+// The guard takes frames and binds their variables all the way down the goal. Whether it holds or not, none of that
+// is left once the guide has been asked: the frames start over, and a variable of the first frame is unbound again.
+TEST_F(FunctionEvaluationIntegrationTest, NothingAGuardBoundOrBumpedIsLeftOnceItsGuideHasBeenAsked) {
+    const framed_expr first_variable{pool.make_var(0), k_first_guide_frame_offset};
+    EXPECT_TRUE(guide_matches("p(T) | yes := ground(T).", "p(f(a, g(b, [c, d, e]), h(i)))"));
+    EXPECT_EQ(frames.peek(), k_first_guide_frame_offset);
+    EXPECT_EQ(bind_map.whnf(first_variable), first_variable);
+    EXPECT_FALSE(guide_matches("p(T) | yes := ground(T).", "p(f(a, g(b, [c, d, X]), h(i)))"));
+    EXPECT_EQ(frames.peek(), k_first_guide_frame_offset);
+    EXPECT_EQ(bind_map.whnf(first_variable), first_variable);
+    EXPECT_FALSE(guide_matches("p(A, B) | R := unified(A, B), yes := ground(R).", "p(f(X, b), f(a, X))"));
+    EXPECT_TRUE(guide_matches("p(A, B) | R := unified(A, B), yes := ground(R).", "p(f(X, b), f(a, Y))"));
+    EXPECT_EQ(frames.peek(), k_first_guide_frame_offset);
+    EXPECT_EQ(bind_map.whnf(first_variable), first_variable);
 }

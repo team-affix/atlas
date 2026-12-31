@@ -267,7 +267,7 @@ struct dbuct_pns_berkelium_manifest {
     using pattern_variable_binder_t = pattern_variable_binder<globalizer, guide_bind_map_t>;
     using function_evaluator_t     = function_evaluator<function_store, function_pattern_matcher_t,
                                                         frame_bump_allocator, pattern_variable_binder_t,
-                                                        guide_bind_map_t, expr_pool>;
+                                                        guide_bind_map_t, expr_pool, expr_pool>;
     using guide_matcher_t          = guide_matcher<pns_active_goals, goal_exprs_t, pattern_matcher_t,
                                                    frame_bump_allocator, pattern_variable_binder_t,
                                                    function_evaluator_t, guide_bind_map_t, frame_bump_allocator>;
