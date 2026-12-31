@@ -1,8 +1,8 @@
 % Functions about exprs in general, for the guards of guide files. Pass it with
 % --functions cli/examples/arithmetic/terms.fn.
 %
-% A function only looks: it gives a result or nothing, and it never binds a variable of the search. Each of the first
-% ones gives yes or nothing.
+% Nothing a function does reaches the search. The ones here also bind nothing of what they are given: they only look
+% at it. Each of the first ones gives yes or nothing.
 
 % T is not an unbound variable.
 known(T) | !?T -> yes.
@@ -31,8 +31,9 @@ any_apart([_ | As], [_ | Bs]) => R := any_apart(As, Bs) -> R.
 any_apart([], [_ | _]) -> yes.
 any_apart([_ | _], []) -> yes.
 
-% What A and B become when they are made the same, or nothing if they cannot be. Nothing is bound: the bindings that
-% make them the same are a list, [bind(Variable, Value), ...], that unify gives and resolve puts into an expr.
+% What A and B become when they are made the same, or nothing if they cannot be. Unlike A = B it binds nothing: the
+% bindings that make them the same are a list, [bind(Variable, Value), ...], that unify gives and resolve puts into
+% an expr.
 unified(A, B) => Bs := unify(A, B, []), R := resolve(A, Bs) -> R.
 
 % The bindings that make A and B the same on top of the bindings Bs.

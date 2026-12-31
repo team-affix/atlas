@@ -12,11 +12,10 @@
 #include "infrastructure/functor_names.hpp"
 #include "value_objects/expr.hpp"
 
-// Reads the conditions of a guard or the steps of a line, each as an expr: ?X, !C, T =.. L and P := C as the built-in
-// functors. It also reads the result of a line. A variable must have a value where it is used: only the pattern of
-// := and one side of =.. give new ones a value, and what they give under a ! is forgotten after it. Of a =.., either
-// the list has new variables, which taking the left side apart gives a value, or the left side is a new variable,
-// which the list builds a value for.
+// Reads the conditions of a guard or the steps of a line, each as an expr: ?X, !C, A = B, T =.. L and P := C as the
+// built-in functors. It also reads the result of a line. A variable must have a value where it is asked about, passed
+// to a call or given as the result. Both sides of = and =.. and the pattern of := may have new variables, which
+// unifying gives a value, and what they are given under a ! is forgotten after it.
 template<typename IMakeFunctor, typename IMakeVar, typename IVarSequencer>
 struct function_body_visitor : public CHCBaseVisitor {
     function_body_visitor(IMakeFunctor&, IMakeVar&, IVarSequencer&,
@@ -73,24 +72,12 @@ antlrcpp::Any FUNCTION_BODY_VISITOR::visitCondition(CHCParser::ConditionContext*
     }
     if (ctx->IS_VARIABLE() != nullptr)
         return (const expr*)make_functor_.make_functor(k_is_variable_functor_id, {visit_valued(ctx->expr(0))});
-    if (ctx->DECOMPOSE() != nullptr) {
-        const std::map<std::string, uint32_t> valued_before = var_map_;
-        const uint32_t var_count_before = var_seq_.peek();
+    if (ctx->DECOMPOSE() != nullptr || ctx->UNIFY() != nullptr) {
         expr_visitor ev(make_functor_, make_var_, var_seq_, var_map_, functor_map_, next_functor_id_);
-        const expr* decomposed = std::any_cast<const expr*>(ev.visit(ctx->expr(0)));
-        const bool composes = var_seq_.peek() != var_count_before;
-        if (!composes) {
-            const expr* list = std::any_cast<const expr*>(ev.visit(ctx->expr(1)));
-            return (const expr*)make_functor_.make_functor(k_decompose_functor_id, {decomposed, list});
-        }
-        const bool new_variable = std::holds_alternative<expr::var>(decomposed->content);
-        if (!new_variable)
-            throw std::runtime_error("a variable has no value in: " + ctx->expr(0)->getText());
-        const std::map<std::string, uint32_t> valued_after = var_map_;
-        var_map_ = valued_before;
-        const expr* list = visit_valued(ctx->expr(1));
-        var_map_ = valued_after;
-        return (const expr*)make_functor_.make_functor(k_decompose_functor_id, {decomposed, list});
+        const expr* left = std::any_cast<const expr*>(ev.visit(ctx->expr(0)));
+        const expr* right = std::any_cast<const expr*>(ev.visit(ctx->expr(1)));
+        const uint32_t functor_id = ctx->UNIFY() != nullptr ? k_unify_functor_id : k_decompose_functor_id;
+        return (const expr*)make_functor_.make_functor(functor_id, {left, right});
     }
     if (ctx->CALL() != nullptr) {
         const expr* called = visit_valued(ctx->functor());

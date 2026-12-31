@@ -107,7 +107,8 @@ struct DbuctPnsBerkeliumManifestIntegrationTest : public ::testing::Test {
 
     // known(T) | !?T -> yes.
     // number(z) -> yes.
-    // number(T) | T =.. [s, N] => R := number(N) -> R.
+    // number(T) | !?T, T =.. [s, N] => R := number(N) -> R.
+    // Without the !?T an unbound T would be built into s(N) with N unbound, and so on without end.
     void push_functions() {
         const expr* yes = fun("yes", {});
         functions.push({.head = fun("known", {var(0)}), .guard = {negation(is_variable(var(0)))}, .steps = {},
@@ -118,7 +119,8 @@ struct DbuctPnsBerkeliumManifestIntegrationTest : public ::testing::Test {
             k_cons_functor_id,
             {fun("s", {}), pool.make_functor(k_cons_functor_id, {var(1), pool.make_functor(k_nil_functor_id, {})})});
         functions.push({.head = fun("number", {var(0)}),
-                        .guard = {pool.make_functor(k_decompose_functor_id, {var(0), name_and_argument})},
+                        .guard = {negation(is_variable(var(0))),
+                                  pool.make_functor(k_decompose_functor_id, {var(0), name_and_argument})},
                         .steps = {call(var(2), fun("number", {var(1)}))},
                         .result = var(2),
                         .var_count = 3});

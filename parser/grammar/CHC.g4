@@ -38,6 +38,7 @@ condition
     | IS_VARIABLE expr
     | expr DECOMPOSE expr
     | expr CALL functor
+    | expr UNIFY expr
     | '(' condition ')'
     ;
 
@@ -70,6 +71,7 @@ IS_VARIABLE : '?' ;
 DECOMPOSE   : '=..' ;
 RESULT      : '->' ;
 CALL        : ':=' ;
+UNIFY       : '=' ;
 
 ATOM     : [a-z][a-zA-Z0-9_]*
          | [0-9]+

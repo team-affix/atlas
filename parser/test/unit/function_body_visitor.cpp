@@ -1,5 +1,5 @@
-// function_body_visitor: the conditions of a guard or the steps of a line → exprs, with ?X, !C, T =.. L and P := C as
-// built-in functors, and the result of a line.
+// function_body_visitor: the conditions of a guard or the steps of a line → exprs, with ?X, !C, A = B, T =.. L and
+// P := C as built-in functors, and the result of a line.
 
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
@@ -89,6 +89,7 @@ TEST_F(FunctionBodyVisitorTest, ACallAloneIsNoCondition) {
     EXPECT_GT(syntax_errors("?X, less(X, Y)"), 0);
     EXPECT_GT(syntax_errors("!less(X, Y)"), 0);
     EXPECT_GT(syntax_errors("yes := X"), 0);
+    EXPECT_GT(syntax_errors("yes = less(X, Y), less(X, Y)"), 0);
 }
 
 TEST_F(FunctionBodyVisitorTest, AQuestionMarkAsksWhetherAnExprIsAVariable) {
@@ -144,12 +145,25 @@ TEST_F(FunctionBodyVisitorTest, ANewVariableOnTheLeftOfADecompositionIsGivenAVal
                                   call(fun("yes", {}), same)));
 }
 
-TEST_F(FunctionBodyVisitorTest, OnlyOneSideOfADecompositionMayHaveNewVariables) {
-    EXPECT_THROW(visit("T =.. [F | Args]"), std::runtime_error);
-    EXPECT_THROW(visit("T =.. [pair, T]"), std::runtime_error);
-    EXPECT_THROW(visit("T =.. [pair, _]"), std::runtime_error);
-    EXPECT_THROW(visit("pair(X, T) =.. [pair, X, Y]"), std::runtime_error);
-    EXPECT_NO_THROW(visit("T =.. [pair, X], pair(X) =.. [F | _], U =.. [F, T]"));
+TEST_F(FunctionBodyVisitorTest, AnEqualsSignUnifiesItsTwoSidesAndEitherMayHaveNewVariables) {
+    const std::vector<const expr*> read = visit("X = suc(N), pair(A, N) = Y, ?A");
+    const expr* n = pool->make_var(2);
+    const expr* a = pool->make_var(3);
+    const expr* first = pool->make_functor(k_unify_functor_id, {x(), fun("suc", {n})});
+    const expr* second = pool->make_functor(k_unify_functor_id, {fun("pair", {a, n}), y()});
+    EXPECT_THAT(read, ElementsAre(first, second, pool->make_functor(k_is_variable_functor_id, {a})));
+}
+
+TEST_F(FunctionBodyVisitorTest, BothSidesOfADecompositionMayHaveNewVariables) {
+    const std::vector<const expr*> read = visit("T =.. [pair, A], ?T, ?A");
+    const expr* t = pool->make_var(2);
+    const expr* a = pool->make_var(3);
+    const expr* nil = pool->make_functor(k_nil_functor_id, {});
+    const expr* list = pool->make_functor(
+        k_cons_functor_id, {fun("pair", {}), pool->make_functor(k_cons_functor_id, {a, nil})});
+    EXPECT_THAT(read, ElementsAre(pool->make_functor(k_decompose_functor_id, {t, list}),
+                                  pool->make_functor(k_is_variable_functor_id, {t}),
+                                  pool->make_functor(k_is_variable_functor_id, {a})));
 }
 
 TEST_F(FunctionBodyVisitorTest, AVariableWithoutAValueIsRefusedWhereverItIsUsed) {
@@ -163,6 +177,7 @@ TEST_F(FunctionBodyVisitorTest, AVariableWithoutAValueIsRefusedWhereverItIsUsed)
 TEST_F(FunctionBodyVisitorTest, WhatIsGivenAValueUnderANegationIsForgottenAfterIt) {
     EXPECT_THROW(visit("!(X =.. [F | _]), yes := same(F, Y)"), std::runtime_error);
     EXPECT_THROW(visit("!(R := less(X, Y)), yes := same(R, Y)"), std::runtime_error);
+    EXPECT_THROW(visit("!(X = suc(N)), ?N"), std::runtime_error);
     EXPECT_NO_THROW(visit("!(X =.. [F | _]), Y =.. [F | _], yes := same(F, F)"));
 }
 

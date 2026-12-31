@@ -13,6 +13,7 @@ template<typename IGlobalize, typename IFindBaseBinding>
 struct pns_overlay_bind_map {
     pns_overlay_bind_map(IGlobalize& globalizer, IFindBaseBinding& find_base_binding);
     void bind(uint32_t global_key, framed_expr value);
+    void unbind(uint32_t global_key);
     framed_expr whnf(framed_expr fe);
     void clear_bindings();
 
@@ -37,6 +38,12 @@ PNS_OVERLAY_BIND_MAP_TEMPLATE
 void PNS_OVERLAY_BIND_MAP::bind(uint32_t global_key, framed_expr value) {
     const bool inserted = scratch_.insert({global_key, value}).second;
     DEBUG_ASSERT(inserted);
+}
+
+PNS_OVERLAY_BIND_MAP_TEMPLATE
+void PNS_OVERLAY_BIND_MAP::unbind(uint32_t global_key) {
+    const bool erased = scratch_.erase(global_key) == 1;
+    DEBUG_ASSERT(erased);
 }
 
 PNS_OVERLAY_BIND_MAP_TEMPLATE

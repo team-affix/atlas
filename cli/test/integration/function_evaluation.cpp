@@ -29,6 +29,8 @@
 #include "infrastructure/pattern_variable_binder.hpp"
 #include "infrastructure/pns_binding_log.hpp"
 #include "infrastructure/pns_overlay_bind_map.hpp"
+#include "infrastructure/rollback_unifier.hpp"
+#include "infrastructure/trailed_bind_map.hpp"
 #include "infrastructure/unifier.hpp"
 #include "parser/generated/CHCLexer.h"
 #include "parser/generated/CHCParser.h"
@@ -53,12 +55,15 @@ struct MockGetGoalExpr {
 
 struct FunctionEvaluationIntegrationTest : public ::testing::Test {
     using binding_log_t   = pns_binding_log<globalizer>;
-    using bind_map_t      = pns_overlay_bind_map<globalizer, binding_log_t>;
+    using scratch_t       = pns_overlay_bind_map<globalizer, binding_log_t>;
+    using bind_map_t      = trailed_bind_map<scratch_t, scratch_t, scratch_t>;
+    using unifier_t       = unifier<globalizer, bind_map_t>;
+    using rollback_t      = rollback_unifier<unifier_t, bind_map_t, bind_map_t>;
     using checker_t       = identical_expr_checker<bind_map_t, globalizer>;
     using matcher_t       = pattern_matcher<bind_map_t, checker_t>;
     using binder_t        = pattern_variable_binder<globalizer, bind_map_t>;
     using evaluator_t     = function_evaluator<function_store, matcher_t, frame_bump_allocator, binder_t, bind_map_t,
-                                               expr_pool, expr_pool>;
+                                               expr_pool, expr_pool, rollback_t, bind_map_t, bind_map_t>;
 
     using guide_matcher_t = guide_matcher<NiceMock<MockListActiveGoals>, NiceMock<MockGetGoalExpr>, matcher_t,
                                           frame_bump_allocator, binder_t, evaluator_t, bind_map_t,
@@ -205,12 +210,16 @@ struct FunctionEvaluationIntegrationTest : public ::testing::Test {
     uint32_t next_functor_id{k_first_user_functor_id};
     function_store functions;
     binding_log_t binding_log{globalize};
-    bind_map_t bind_map{globalize, binding_log};
+    scratch_t scratch{globalize, binding_log};
+    bind_map_t bind_map{scratch, scratch, scratch};
+    unifier_t guide_unifier{globalize, &bind_map};
+    rollback_t rollback{guide_unifier, bind_map, bind_map};
     checker_t checker{bind_map, globalize};
     matcher_t matcher{bind_map, checker};
     binder_t binder{globalize, bind_map};
     frame_bump_allocator frames{k_first_guide_frame_offset};
-    evaluator_t evaluator{functions, matcher, frames, binder, bind_map, built_pool, built_pool};
+    evaluator_t evaluator{functions, matcher, frames, binder, bind_map, built_pool, built_pool, rollback, bind_map,
+                          bind_map};
     NiceMock<MockListActiveGoals> active_goals;
     NiceMock<MockGetGoalExpr> goal_exprs;
     guide_matcher_t guides{active_goals, goal_exprs, matcher, frames, binder, evaluator, bind_map, frames};
@@ -301,14 +310,61 @@ TEST_F(FunctionEvaluationIntegrationTest, AResultIsBuiltOverTheSearchsExprsWitho
     EXPECT_TRUE(holds("?Y"));
 }
 
-TEST_F(FunctionEvaluationIntegrationTest, APatternTakesAResultApartAndComparesWhatAlreadyHasAValue) {
+TEST_F(FunctionEvaluationIntegrationTest, APatternIsUnifiedWithTheResultOfItsCall) {
     EXPECT_TRUE(holds("pair(A, B) := split([zero, suc(zero)]), yes := less(A, B)"));
     EXPECT_FALSE(holds("triple(A, B) := split([zero, suc(zero)])"));
     EXPECT_TRUE(holds("pair(A, A) := split([X, X])"));
-    EXPECT_FALSE(holds("pair(A, A) := split([X, Y])"));
-    EXPECT_TRUE(holds("A := plus(zero, X), pair(A, _) := split([X, Y])"));
-    EXPECT_FALSE(holds("A := plus(zero, Y), pair(A, _) := split([X, Y])"));
+    EXPECT_FALSE(holds("yes := same(X, Y)"));
+    EXPECT_TRUE(holds("pair(A, A) := split([X, Y]), yes := same(X, Y)")) << "X and Y are made the same";
+    EXPECT_FALSE(holds("pair(A, A) := split([zero, suc(zero)])"));
+    EXPECT_TRUE(holds("suc(zero) := plus(suc(zero), X), yes := same(X, zero)")) << "X is made zero";
+    EXPECT_FALSE(holds("zero := plus(suc(zero), X)"));
     EXPECT_FALSE(holds("pair(A, B) := split([zero])")) << "no line of split matches, so it gives nothing";
+    EXPECT_FALSE(holds("yes := same(X, Y)")) << "nothing of that is left";
+}
+
+TEST_F(FunctionEvaluationIntegrationTest, AnEqualsSignUnifiesAndWhatItBindsIsSeenByWhatFollows) {
+    EXPECT_TRUE(holds("X = suc(zero), !?X, yes := known(X), suc(N) = X, yes := same(N, zero)"));
+    EXPECT_TRUE(holds("f(X, b) = f(a, Y), yes := same(X, a), yes := same(Y, b)"));
+    EXPECT_TRUE(holds("X = Y, yes := same(X, Y), Y = zero, yes := same(X, zero)"));
+    EXPECT_FALSE(holds("X = suc(zero), X = zero"));
+    EXPECT_FALSE(holds("X = suc(X)")) << "X cannot be inside itself";
+    EXPECT_FALSE(holds("f(X, X) = f(a, b)"));
+    bind("Z", "suc(W)");
+    EXPECT_TRUE(holds("Z = suc(zero), yes := same(W, zero)"));
+    EXPECT_FALSE(holds("Z = zero"));
+}
+
+TEST_F(FunctionEvaluationIntegrationTest, WhatAFunctionUnifiesIsSeenByItsCaller) {
+    load("set(V) => V = a -> yes.");
+    EXPECT_TRUE(holds("yes := set(X), !?X, a = X"));
+    EXPECT_FALSE(holds("yes := set(X), b = X"));
+    EXPECT_FALSE(holds("X = b, yes := set(X)"));
+}
+
+// never gives nothing. In try the guard binds V and then fails, so the next line is tried with V unbound again. In
+// commit the guard holds and a step fails after V was bound, so the call gives nothing and V is unbound again.
+TEST_F(FunctionEvaluationIntegrationTest, WhatWasBoundIsTakenBackWhenTheConditionsAroundItDoNotHold) {
+    load(R"(
+        try(V) | V = a, yes := never(V) -> first.
+        try(V) | ?V -> second.
+        commit(V) => V = a, yes := never(V) -> yes.
+        outer(V) | yes := commit(V) -> first.
+        outer(V) | ?V -> second.
+    )");
+    EXPECT_TRUE(holds("second := try(X), ?X"));
+    EXPECT_TRUE(holds("second := outer(X), ?X"));
+    EXPECT_TRUE(holds("!(f(X, a) = f(b, c)), ?X")) << "X was bound to b before a and c clashed";
+    EXPECT_TRUE(holds("!!(X = a), ?X")) << "a negation keeps nothing, whether what it negates held or not";
+    EXPECT_TRUE(holds("!(yes := never(X)), ?X"));
+}
+
+TEST_F(FunctionEvaluationIntegrationTest, NothingAGuardUnifiesReachesTheSearch) {
+    EXPECT_TRUE(holds("X = suc(Y), Y = zero, Z =.. [f, X], f(suc(zero)) = Z"));
+    EXPECT_TRUE(holds("?X, ?Y, ?Z"));
+    EXPECT_EQ(binding_log.find(var_map.at("X")), nullptr);
+    EXPECT_EQ(binding_log.find(var_map.at("Y")), nullptr);
+    EXPECT_EQ(binding_log.find(var_map.at("Z")), nullptr);
 }
 
 TEST_F(FunctionEvaluationIntegrationTest, AMatchNeverBindsAVariableOfTheSearch) {
@@ -389,8 +445,8 @@ TEST_F(FunctionEvaluationIntegrationTest, ExprsThatAreApartNeverUnify) {
         if (!held_apart)
             continue;
         ++apart_count;
-        dbuct_bind_map<globalizer> scratch{globalize};
-        unifier<globalizer, dbuct_bind_map<globalizer>> real_unifier{globalize, &scratch};
+        dbuct_bind_map<globalizer> real_bindings{globalize};
+        unifier<globalizer, dbuct_bind_map<globalizer>> real_unifier{globalize, &real_bindings};
         auto unification = real_unifier.unify({left, k_search_frame}, {right, k_search_frame});
         while (!unification.done()) {
             unification.resume();
@@ -422,10 +478,18 @@ TEST_F(FunctionEvaluationIntegrationTest, WhatIsNoNameFollowedByAListThatEndsBui
     EXPECT_FALSE(holds("T := named(f, X)"));
 }
 
-TEST_F(FunctionEvaluationIntegrationTest, AnUnboundVariableOfTheSearchIsNotBuiltInto) {
-    EXPECT_FALSE(holds("X =.. [f, zero]"));
-    EXPECT_TRUE(holds("?X"));
-    EXPECT_EQ(binding_log.find(var_map.at("X")), nullptr);
+TEST_F(FunctionEvaluationIntegrationTest, ADecompositionUnifiesItsListWithTheNameAndArguments) {
+    EXPECT_TRUE(holds("X =.. [f, zero], !?X, f(zero) = X")) << "an unbound variable is built into";
+    EXPECT_TRUE(holds("suc(Y) =.. [suc, zero], yes := same(Y, zero)")) << "Y is made zero";
+    EXPECT_FALSE(holds("suc(zero) =.. [suc, suc(_)]"));
+    EXPECT_FALSE(holds("suc(Y) =.. [pred, zero]"));
+    EXPECT_TRUE(holds("f(X, Y) =.. [F, A, A], yes := same(X, Y), yes := same(F, f)"));
+    EXPECT_FALSE(holds("X =.. [F, zero]")) << "nothing says what the name is";
+    EXPECT_FALSE(holds("X =.. [f, X]")) << "X cannot be inside itself";
+    bind("X", "suc(Y)");
+    EXPECT_TRUE(holds("X =.. [suc, zero], yes := same(Y, zero)"));
+    EXPECT_TRUE(holds("?Y"));
+    EXPECT_EQ(binding_log.find(var_map.at("Y")), nullptr);
 }
 
 TEST_F(FunctionEvaluationIntegrationTest, UnifiedGivesWhatTwoExprsBecomeAndBindsNothing) {
@@ -460,10 +524,14 @@ TEST_F(FunctionEvaluationIntegrationTest, UnifyAgreesWithTheSearchsUnifierOnRand
         const uint32_t frame_offset = open_guide_frame();
         const bool could = evaluator.holds(pool.make_functor(k_call_functor_id, {yes, can}), frame_offset);
         const bool became = evaluator.holds(pool.make_functor(k_call_functor_id, {yes, become}), frame_offset);
+        const expr* same = pool.make_functor(functor_map.at("same"), {left, right});
+        const bool built_in = evaluator.holds_all(
+            {pool.make_functor(k_unify_functor_id, {left, right}), pool.make_functor(k_call_functor_id, {yes, same})},
+            frame_offset);
         bind_map.clear_bindings();
         frames.reset();
-        dbuct_bind_map<globalizer> scratch{globalize};
-        unifier<globalizer, dbuct_bind_map<globalizer>> real_unifier{globalize, &scratch};
+        dbuct_bind_map<globalizer> real_bindings{globalize};
+        unifier<globalizer, dbuct_bind_map<globalizer>> real_unifier{globalize, &real_bindings};
         auto unification = real_unifier.unify({left, k_search_frame}, {right, k_search_frame});
         while (!unification.done()) {
             unification.resume();
@@ -472,6 +540,7 @@ TEST_F(FunctionEvaluationIntegrationTest, UnifyAgreesWithTheSearchsUnifierOnRand
         }
         EXPECT_EQ(could, unification.result());
         EXPECT_EQ(became, could);
+        EXPECT_EQ(built_in, unification.result()) << "= unifies as the search does, and then the two are the same";
         unified_count += could ? 1 : 0;
         clashed_count += could ? 0 : 1;
     }
@@ -503,6 +572,14 @@ TEST_F(FunctionEvaluationIntegrationTest, NothingAGuardBoundOrBumpedIsLeftOnceIt
     EXPECT_EQ(bind_map.whnf(first_variable), first_variable);
     EXPECT_FALSE(guide_matches("p(A, B) | R := unified(A, B), yes := ground(R).", "p(f(X, b), f(a, X))"));
     EXPECT_TRUE(guide_matches("p(A, B) | R := unified(A, B), yes := ground(R).", "p(f(X, b), f(a, Y))"));
+    EXPECT_EQ(frames.peek(), k_first_guide_frame_offset);
+    EXPECT_EQ(bind_map.whnf(first_variable), first_variable);
+    const framed_expr search_variable{pool.make_var(var_map.at("X")), k_search_frame};
+    EXPECT_TRUE(guide_matches("p(A, B) | A = B, yes := ground(A).", "p(f(X, b), f(a, Y))"));
+    EXPECT_EQ(bind_map.whnf(search_variable), search_variable) << "X was bound to a while the guard was evaluated";
+    EXPECT_EQ(bind_map.count_bindings(), 0);
+    EXPECT_FALSE(guide_matches("p(A, B) | A = B, !(yes := ground(A)).", "p(f(X, b), f(a, Y))"));
+    EXPECT_EQ(bind_map.whnf(search_variable), search_variable);
     EXPECT_EQ(frames.peek(), k_first_guide_frame_offset);
     EXPECT_EQ(bind_map.whnf(first_variable), first_variable);
 }

@@ -13,6 +13,7 @@ inline constexpr uint32_t k_is_variable_functor_id = UINT32_MAX;
 inline constexpr uint32_t k_not_functor_id = UINT32_MAX - 1;
 inline constexpr uint32_t k_decompose_functor_id = UINT32_MAX - 2;
 inline constexpr uint32_t k_call_functor_id = UINT32_MAX - 3;
+inline constexpr uint32_t k_unify_functor_id = UINT32_MAX - 4;
 
 struct functor_names {
     functor_names();
