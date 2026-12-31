@@ -20,7 +20,7 @@ struct MockListGuides {
 };
 
 struct MockMatchGuide {
-    MOCK_METHOD(bool, matches, (const guide&, const goal_lineage*), (const));
+    MOCK_METHOD(bool, matches, (const guide&, const goal_lineage*));
 };
 
 struct GuidedGoalListerTest : public ::testing::Test {
@@ -35,8 +35,8 @@ struct GuidedGoalListerTest : public ::testing::Test {
     goal_lineage goal_c{.parent = nullptr, .idx = 2};
     expr shape_0{expr::functor{5, {}}};
     expr shape_1{expr::functor{6, {}}};
-    guide first{.goal = &shape_0, .companions = {}, .var_count = 0};
-    guide second{.goal = &shape_1, .companions = {}, .var_count = 0};
+    guide first{.goal = &shape_0, .companions = {}, .guard = {}, .var_count = 0};
+    guide second{.goal = &shape_1, .companions = {}, .guard = {}, .var_count = 0};
     std::set<const goal_lineage*> active{&goal_a, &goal_b, &goal_c};
     std::vector<guide> in_order{first, second};
     NiceMock<MockListActiveGoals> goals;

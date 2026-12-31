@@ -401,11 +401,13 @@ answer once however many proofs it has, so the number of times a query is solved
 never says how to resolve it: rules are chosen by DBUCT and the rollout as in Gallium. Every goal has to be solved
 sooner or later, so guides change how long the search takes but not its answers. Without guides, this is Gallium.
 
-**Guide files.** Each line is one guide: the goal to take, then optionally a bar and the goals that must be there too.
+**Guide files.** Each line is one guide: the goal to take, then optionally the goals that must be there too, each
+after an `&`, then optionally a bar and a guard that must hold.
 
 ```
-lt(X, suc(_)).                    % take an lt whose bound is known
-lt(X, suc(_)) | mul(X, _, _).     % the same, but only while a mul is waiting for X
+lt(X, suc(_)).                        % take an lt whose bound is known
+lt(X, suc(_)) & mul(X, _, _).         % the same, but only while a mul is waiting for X
+lt(X, N) & mul(X, _, _) | ground(N).  % the same, but only if the bound has no unbound variable in it
 ```
 
 `--guide PATH` reads a file, and can be repeated. The files are joined in the order given into one list, and in guides,
@@ -417,13 +419,15 @@ of `.chc` files (`CHC.g4`, rule `guides`).
 constrained of all the goals does. Guides are asked only on a miss in the goal choice cache, so the goal at a path stays
 fixed.
 
-**When a guide matches** (`guide_matcher`, `pattern_matcher`, `identical_term_checker`).
+**When a guide matches** (`guide_matcher`, `pattern_matcher`, `identical_expr_checker`).
 
 - Matching is one way and under the current bindings: only the guide's variables are filled in. `add(suc(X), Y, Z)` does
   not match an `add` whose first number is still unknown.
-- A variable used twice must stand for the same term in both places. Two different unbound variables are not the same.
+- A variable used twice must stand for the same expr in both places. Two different unbound variables are not the same.
 - Each companion needs an active goal of its own, other than the goal to take.
 - A predicate that the problem does not have matches nothing, without an error.
+- If the guide has a guard, it must hold for the goals that were matched. If it does not, other goals are tried for
+  the companions.
 
 **Writing one.** A goal that no guide matches waits until no guide matches anything. So list what is worth doing early,
 and leave out what should wait: `add(X, Y, Z).` would take every `add`, also one with nothing known yet, before all the
@@ -431,3 +435,63 @@ goals that are not listed. A goal that only one rule fits needs no guide, since 
 Companions are what a guide has over unit propagation, which looks at one goal at a time: they make the choice depend on
 what else is waiting. Each companion is looked for among all the active goals, so guides with several companions
 cost more when many goals are active.
+
+### Functions
+
+A guard is a list of conditions about the exprs the guide matched, and all of them must hold. A condition only looks: it
+holds or it does not, and it never binds a variable of the search. There are three built-in conditions, and every other
+condition is a call of a function from a function file.
+
+| Condition | Holds if |
+|---|---|
+| `?X` | X is an unbound variable right now |
+| `!C` | the condition C does not hold |
+| `T =.. [F \| Args]` | T is a functor right now, and the list matches its name followed by its arguments |
+| `name(...)` | the function call holds |
+
+**Function files.** `--functions PATH` reads a file, and can be repeated. Each line is one case of a function: a head,
+then optionally a bar and a guard, then optionally an arrow and a body (`CHC.g4`, rule `functions`).
+`cli/examples/arithmetic/terms.fn` is an example, and `cli/examples/arithmetic/guarded.guide` has guides that call it.
+
+```
+known(T) => !?T.
+
+less(zero, suc(_)).
+less(suc(X), suc(Y)) => less(X, Y).
+
+min(X, Y, M) | less(X, Y) => same(M, X).
+min(X, Y, M) => same(M, Y).
+
+ground(T) => T =.. [_ | Args], all_ground(Args).
+```
+
+**How a call is decided** (`function_evaluator`). The cases of the function are tried in the order they were read. The
+first case whose head matches the call and whose guard holds decides it: the call holds if that case's body holds, and
+no later case is tried. A case without a body holds. So a line reads as follows.
+
+| Line | Means |
+|---|---|
+| `head.` | holds |
+| `head \| guard.` | holds if the guard does, otherwise the next case is tried |
+| `head => body.` | decided here: holds if the body does |
+| `head \| guard => body.` | if the guard holds, decided here by the body, otherwise the next case is tried |
+
+- A head is matched like a guide's goal: one way, under the current bindings, and a variable used twice must stand
+  for the same expr. An unbound variable of the search does not match `suc(_)`.
+- A call no case decides does not hold. That includes a function nobody wrote, and a call with another number of
+  arguments.
+- A variable must have a value where it is used: it is in the head (in a guide, in the goal or a companion), or in the
+  list of an earlier `=..`. Otherwise the file is refused when it is read. What a `=..` gives a value under a `!` is
+  forgotten after the `!`.
+- In the list of a `=..`, a variable that has a value already is compared, and the others are given their value.
+- Nothing stops a function that never ends.
+
+A line like `less(zero, suc(_)).` is a fact in a `.chc` file, a case in a function file and a guide in a guide file. The
+file it is in says which. A function is never used to solve a goal, and a rule is never called by a guard, so a problem
+and a function file can both use a name.
+
+**What evaluating touches.** Each case that is tried, and each guide whose guard is evaluated, gets a frame of its own,
+as a rule does when it is resolved with. These frames, the bindings of their variables (`pattern_variable_binder`), and
+the lists `=..` makes are kept in stores of the guides' own: a `frame_bump_allocator` that starts far above the search's
+frames, a `pns_overlay_bind_map` laid over the search's binding log, and an `expr_pool`. The frames and bindings are
+dropped after each guide is asked. The search's own stores are only read.

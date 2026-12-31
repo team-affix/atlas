@@ -84,8 +84,9 @@ Gallium. See [prefix-nogood-solvers.md](prefix-nogood-solvers.md#tabling-curium)
 ## dbuct-pns-berkelium
 
 Gallium's search with guide files. `--guide PATH`, which can be repeated, reads a file that says which goals to take
-first; when no guide matches, and everywhere without `--guide`, the goal is chosen as in Gallium. Same other options and
-reward as Gallium. See [prefix-nogood-solvers.md](prefix-nogood-solvers.md#guides-berkelium).
+first; when no guide matches, and everywhere without `--guide`, the goal is chosen as in Gallium. `--functions PATH`,
+which can be repeated too, reads a file of functions that the guards of guides call. Same other options and reward as
+Gallium. See [prefix-nogood-solvers.md](prefix-nogood-solvers.md#guides-berkelium).
 
 ## Genius *(ridge + horizon)*
 

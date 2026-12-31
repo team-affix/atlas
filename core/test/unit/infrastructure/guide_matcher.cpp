@@ -6,6 +6,7 @@
 using ::testing::_;
 using ::testing::DoAll;
 using ::testing::Eq;
+using ::testing::InSequence;
 using ::testing::NiceMock;
 using ::testing::Return;
 using ::testing::ReturnRef;
@@ -25,6 +26,26 @@ struct MockGetGoalExpr {
 
 struct MockTryMatch {
     MOCK_METHOD(bool, try_match, (const expr*, framed_expr, matched_t&), (const));
+};
+
+struct MockBumpFrame {
+    MOCK_METHOD(uint32_t, bump, (uint32_t));
+};
+
+struct MockBindPatternVariables {
+    MOCK_METHOD(void, bind_pattern_variables, (uint32_t, const matched_t&));
+};
+
+struct MockHoldsAll {
+    MOCK_METHOD(bool, holds_all, (const std::vector<const expr*>&, uint32_t));
+};
+
+struct MockClearBindings {
+    MOCK_METHOD(void, clear_bindings, ());
+};
+
+struct MockResetFrames {
+    MOCK_METHOD(void, reset, ());
 };
 
 struct GuideMatcherTest : public ::testing::Test {
@@ -50,6 +71,7 @@ struct GuideMatcherTest : public ::testing::Test {
     expr pattern_0{expr::functor{6, {}}};
     expr pattern_1{expr::functor{7, {}}};
     expr pattern_2{expr::functor{8, {}}};
+    expr condition{expr::functor{9, {}}};
     framed_expr expr_a{&shape, 10};
     framed_expr expr_b{&shape, 20};
     framed_expr expr_c{&shape, 30};
@@ -57,14 +79,23 @@ struct GuideMatcherTest : public ::testing::Test {
     matched_t filled_a{expr_a};
     matched_t filled_b{expr_b};
     matched_t filled_c{expr_c};
-    guide alone{.goal = &pattern_0, .companions = {}, .var_count = 1};
-    guide with_one{.goal = &pattern_0, .companions = {&pattern_1}, .var_count = 1};
-    guide with_two{.goal = &pattern_0, .companions = {&pattern_1, &pattern_2}, .var_count = 1};
+    guide alone{.goal = &pattern_0, .companions = {}, .guard = {}, .var_count = 1};
+    guide with_one{.goal = &pattern_0, .companions = {&pattern_1}, .guard = {}, .var_count = 1};
+    guide with_two{.goal = &pattern_0, .companions = {&pattern_1, &pattern_2}, .guard = {}, .var_count = 1};
     NiceMock<MockListActiveGoals> goals;
     NiceMock<MockGetGoalExpr> exprs;
+    guide guarded{.goal = &pattern_0, .companions = {}, .guard = {&condition}, .var_count = 1};
+    guide guarded_with_one{.goal = &pattern_0, .companions = {&pattern_1}, .guard = {&condition}, .var_count = 1};
     NiceMock<MockTryMatch> patterns;
-    guide_matcher<NiceMock<MockListActiveGoals>, NiceMock<MockGetGoalExpr>, NiceMock<MockTryMatch>>
-        matcher{goals, exprs, patterns};
+    NiceMock<MockBumpFrame> frames;
+    NiceMock<MockBindPatternVariables> binder;
+    NiceMock<MockHoldsAll> guards;
+    NiceMock<MockClearBindings> bindings;
+    NiceMock<MockResetFrames> frame_reset;
+    guide_matcher<NiceMock<MockListActiveGoals>, NiceMock<MockGetGoalExpr>, NiceMock<MockTryMatch>,
+                  NiceMock<MockBumpFrame>, NiceMock<MockBindPatternVariables>, NiceMock<MockHoldsAll>,
+                  NiceMock<MockClearBindings>, NiceMock<MockResetFrames>>
+        matcher{goals, exprs, patterns, frames, binder, guards, bindings, frame_reset};
 };
 
 }
@@ -115,4 +146,42 @@ TEST_F(GuideMatcherTest, AnotherGoalIsTriedForACompanionWhenTheRestDoNotMatch) {
     ON_CALL(patterns, try_match(&pattern_2, expr_c, Eq(filled_b))).WillByDefault(Return(false));
     match(&pattern_2, expr_b, filled_c, filled_c);
     EXPECT_TRUE(matcher.matches(with_two, &goal_a));
+}
+
+TEST_F(GuideMatcherTest, AGuideWithoutAGuardEvaluatesNothing) {
+    match(&pattern_0, expr_a, none, filled_a);
+    EXPECT_CALL(frames, bump(_)).Times(0);
+    EXPECT_CALL(guards, holds_all(_, _)).Times(0);
+    EXPECT_TRUE(matcher.matches(alone, &goal_a));
+}
+
+TEST_F(GuideMatcherTest, AGuardIsEvaluatedInAFrameWhereTheGuidesVariablesAreBoundAndAllOfItIsDroppedAfter) {
+    match(&pattern_0, expr_a, none, filled_a);
+    InSequence in_order;
+    EXPECT_CALL(frames, bump(1)).WillOnce(Return(500));
+    EXPECT_CALL(binder, bind_pattern_variables(500, Eq(filled_a)));
+    EXPECT_CALL(guards, holds_all(Eq(guarded.guard), 500)).WillOnce(Return(true));
+    EXPECT_CALL(bindings, clear_bindings());
+    EXPECT_CALL(frame_reset, reset());
+    EXPECT_TRUE(matcher.matches(guarded, &goal_a));
+}
+
+TEST_F(GuideMatcherTest, AGuardThatDoesNotHoldKeepsTheGuideFromMatching) {
+    match(&pattern_0, expr_a, none, filled_a);
+    ON_CALL(guards, holds_all(_, _)).WillByDefault(Return(false));
+    EXPECT_CALL(bindings, clear_bindings());
+    EXPECT_CALL(frame_reset, reset());
+    EXPECT_FALSE(matcher.matches(guarded, &goal_a));
+}
+
+// Both other goals match the companion, but the guard holds only with one of them, whichever is tried first.
+TEST_F(GuideMatcherTest, AnotherGoalIsTriedForACompanionWhenTheGuardDoesNotHold) {
+    match(&pattern_0, expr_a, none, none);
+    match(&pattern_1, expr_b, none, filled_b);
+    match(&pattern_1, expr_c, none, filled_c);
+    ON_CALL(frames, bump(1)).WillByDefault(Return(500));
+    ON_CALL(guards, holds_all(_, _)).WillByDefault(Return(false));
+    EXPECT_CALL(binder, bind_pattern_variables(500, Eq(filled_b)));
+    EXPECT_CALL(binder, bind_pattern_variables(500, Eq(filled_c)));
+    EXPECT_FALSE(matcher.matches(guarded_with_one, &goal_a));
 }

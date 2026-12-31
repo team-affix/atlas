@@ -4,7 +4,7 @@
 #include <gmock/gmock.h>
 #include <stdexcept>
 #include "parser_fixture.hpp"
-#include "infrastructure/guides.hpp"
+#include "infrastructure/guide_store.hpp"
 #include "parser/hpp/import_guides_from_file.hpp"
 
 using ::testing::ElementsAre;
@@ -16,7 +16,7 @@ struct ImportGuidesFromFileTest : ParserCoreFixture {
         import_guides_from_file(path, *pool, *pool, imported, functor_map, next_functor_id);
     }
 
-    guides imported;
+    guide_store imported;
 };
 
 }
@@ -34,8 +34,8 @@ TEST_F(ImportGuidesFromFileTest, FilesAddUpInTheOrderTheyAreRead) {
     const expr* add_with = pool->make_functor(10, {x, y, pool->make_var(3)});
     const expr* mul = pool->make_functor(12, {x, y, z});
     EXPECT_THAT(imported.list_guides(),
-                ElementsAre(guide{.goal = add_suc, .companions = {add_with}, .var_count = 4},
-                            guide{.goal = mul, .companions = {}, .var_count = 3}));
+                ElementsAre(guide{.goal = add_suc, .companions = {add_with}, .guard = {}, .var_count = 4},
+                            guide{.goal = mul, .companions = {}, .guard = {}, .var_count = 3}));
     EXPECT_EQ(next_functor_id, 13) << "no new functors were read";
 }
 

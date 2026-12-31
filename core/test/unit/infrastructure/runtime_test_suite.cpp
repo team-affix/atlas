@@ -33,7 +33,8 @@
 #include "infrastructure/dbuct_phoenix_fc_runtime.hpp"
 #include "infrastructure/dbuct_pns_berkelium_runtime.hpp"
 #include "infrastructure/dbuct_pns_curium_runtime.hpp"
-#include "infrastructure/guides.hpp"
+#include "infrastructure/function_store.hpp"
+#include "infrastructure/guide_store.hpp"
 #include "infrastructure/dbuct_pns_gallium_runtime.hpp"
 #include "infrastructure/dbuct_pns_uranium_runtime.hpp"
 #include "infrastructure/dbuct_pns_plutonium_runtime.hpp"
@@ -146,7 +147,8 @@ struct runtime_session_holder {
     std::optional<dbuct_pns_uranium_runtime> dbuct_pns_uranium;
     std::optional<dbuct_pns_plutonium_runtime> dbuct_pns_plutonium;
     std::optional<dbuct_pns_curium_runtime> dbuct_pns_curium;
-    guides berkelium_guides;
+    guide_store berkelium_guides;
+    function_store berkelium_functions;
     std::optional<dbuct_pns_berkelium_runtime> dbuct_pns_berkelium;
     std::optional<runtime_ref> ref;
 };
@@ -161,7 +163,7 @@ std::unordered_set<uint32_t> every_functor(const test_functors& functors) {
 
 // Turns every rule of a problem into a guide, since the suite has no guides written for its problems: a goal as far along
 // as the rule's head goes first, if the rule's first body goal is there too.
-void push_guides_from_rules(const db& database, guides& pushed) {
+void push_guides_from_rules(const db& database, guide_store& pushed) {
     std::set<rule_id> in_order;
     coroutine<rule_id, void> ids = database.lookup_all_rules().iterate();
     while (const std::optional<rule_id> id = ids.next())
@@ -169,7 +171,7 @@ void push_guides_from_rules(const db& database, guides& pushed) {
     for (const rule_id id : in_order) {
         const rule* from = database.get_rule(id);
         const std::vector<const expr*> companions(from->body.begin(), from->body.begin() + (from->body.empty() ? 0 : 1));
-        pushed.push(guide{.goal = from->head, .companions = companions, .var_count = from->var_count});
+        pushed.push(guide{.goal = from->head, .companions = companions, .guard = {}, .var_count = from->var_count});
     }
 }
 
@@ -489,7 +491,8 @@ runtime_ref& make_runtime_session(
                 // Berkelium's exploration constant defaults to its budget in the CLI; the suite does the same.
                 static_cast<double>(max_resolutions),
                 dbuct_pns_berkelium_runtime::k_default_grant_k,
-                holder.berkelium_guides);
+                holder.berkelium_guides,
+                holder.berkelium_functions);
             holder.ref.emplace(runtime_ref::variant_t{&*holder.dbuct_pns_berkelium});
             return *holder.ref;
     }

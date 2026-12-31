@@ -647,6 +647,7 @@ int main(int argc, char** argv) {
         std::optional<double> exploration_constant;
         double grant_k = dbuct_pns_berkelium_runtime::k_default_grant_k;
         std::vector<std::string> guide_paths;
+        std::vector<std::string> function_paths;
         size_t sim_progress_interval  = 1000;
     } dbuct_pns_berkelium_opts;
 
@@ -665,6 +666,9 @@ int main(int argc, char** argv) {
     dbuct_pns_berkelium_sub->add_option("--guide", dbuct_pns_berkelium_opts.guide_paths,
                           "Guide file to use; repeat it for more, asked in the order given (default: none)")
         ->allow_extra_args(false);
+    dbuct_pns_berkelium_sub->add_option("--functions", dbuct_pns_berkelium_opts.function_paths,
+                          "Function file the guides' guards call; repeat it for more (default: none)")
+        ->allow_extra_args(false);
     dbuct_pns_berkelium_sub->add_option("--sim-progress-interval", dbuct_pns_berkelium_opts.sim_progress_interval,
                           "Print sim progress every N sims (0 disables)");
     dbuct_pns_berkelium_sub->callback([&]() {
@@ -675,6 +679,7 @@ int main(int argc, char** argv) {
                                                   : static_cast<double>(dbuct_pns_berkelium_opts.budget),
                                               dbuct_pns_berkelium_opts.grant_k,
                                               dbuct_pns_berkelium_opts.guide_paths,
+                                              dbuct_pns_berkelium_opts.function_paths,
                                               dbuct_pns_berkelium_opts.sim_progress_interval);
         h();
     });

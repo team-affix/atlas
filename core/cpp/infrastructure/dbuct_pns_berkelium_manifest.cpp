@@ -8,7 +8,8 @@ dbuct_pns_berkelium_manifest::dbuct_pns_berkelium_manifest(
     uint32_t random_seed,
     double exploration_constant,
     double grant_k,
-    const guides& guides_in_order)
+    const guide_store& guides_in_order,
+    const function_store& functions)
     : globalizer_()
     , shared_bind_map_(globalizer_)
     , binding_log_(globalizer_)
@@ -132,9 +133,18 @@ dbuct_pns_berkelium_manifest::dbuct_pns_berkelium_manifest(
     , pinning_interner_(lineage_pool_, path_pool_)
     , path_advancer_(path_cursor_, path_pool_, pinning_interner_, frontier_budget_, path_cursor_)
     , rule_chooser_(dbuct_.chooser)
-    , identical_term_checker_(shared_bind_map_, globalizer_)
-    , pattern_matcher_(shared_bind_map_, identical_term_checker_)
-    , guide_matcher_(active_goals_, goal_exprs_, pattern_matcher_)
+    , identical_expr_checker_(shared_bind_map_, globalizer_)
+    , pattern_matcher_(shared_bind_map_, identical_expr_checker_)
+    , guide_frame_allocator_(k_first_guide_frame_offset)
+    , guide_expr_pool_()
+    , guide_bind_map_(globalizer_, binding_log_)
+    , guide_identical_expr_checker_(guide_bind_map_, globalizer_)
+    , function_pattern_matcher_(guide_bind_map_, guide_identical_expr_checker_)
+    , pattern_variable_binder_(globalizer_, guide_bind_map_)
+    , function_evaluator_(functions, function_pattern_matcher_, guide_frame_allocator_, pattern_variable_binder_,
+                          guide_bind_map_, guide_expr_pool_)
+    , guide_matcher_(active_goals_, goal_exprs_, pattern_matcher_, guide_frame_allocator_, pattern_variable_binder_,
+                     function_evaluator_, guide_bind_map_, guide_frame_allocator_)
     , guided_goal_lister_(active_goals_, guides_in_order, guide_matcher_)
     , goal_chooser_(guided_goal_lister_, head_elimination_counts_, shared_degree_finder_)
     , unit_goal_popper_(unit_goals_, active_goals_)

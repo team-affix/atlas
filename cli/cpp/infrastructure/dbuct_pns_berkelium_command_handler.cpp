@@ -1,5 +1,6 @@
 #include "infrastructure/dbuct_pns_berkelium_command_handler.hpp"
 #include "parser/hpp/import_database_from_file.hpp"
+#include "parser/hpp/import_functions_from_file.hpp"
 #include "parser/hpp/import_goals_from_string.hpp"
 #include "parser/hpp/import_guides_from_file.hpp"
 #include <iostream>
@@ -12,6 +13,7 @@ dbuct_pns_berkelium_command_handler::dbuct_pns_berkelium_command_handler(
     double exploration_constant,
     double grant_k,
     const std::vector<std::string>& guide_paths,
+    const std::vector<std::string>& function_paths,
     size_t sim_progress_interval)
     : var_names_()
     , print_var_()
@@ -26,6 +28,7 @@ dbuct_pns_berkelium_command_handler::dbuct_pns_berkelium_command_handler(
     , initial_goals_()
     , var_name_to_idx_()
     , guides_()
+    , functions_()
     , runtime_()
     , clock_()
     , solve_timer_(clock_)
@@ -48,6 +51,9 @@ dbuct_pns_berkelium_command_handler::dbuct_pns_berkelium_command_handler(
     for (const std::string& guide_path : guide_paths)
         import_guides_from_file(
             guide_path, parse_pool_.value(), parse_pool_.value(), guides_, functor_map_, next_functor_id_);
+    for (const std::string& function_path : function_paths)
+        import_functions_from_file(
+            function_path, parse_pool_.value(), parse_pool_.value(), functions_, functor_map_, next_functor_id_);
     const uint32_t initial_frame_offset = parse_var_seq_.peek();
     for (const auto& [name, idx] : var_name_to_idx_)
         var_names_.set_name(idx, name);
@@ -56,7 +62,7 @@ dbuct_pns_berkelium_command_handler::dbuct_pns_berkelium_command_handler(
 
     runtime_.emplace(
         database_, initial_goals_, initial_frame_offset, frontier_budget, seed, exploration_constant, grant_k,
-        guides_);
+        guides_, functions_);
     print_progress_.set_runtime(runtime_.value());
 }
 

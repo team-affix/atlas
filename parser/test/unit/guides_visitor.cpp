@@ -41,11 +41,11 @@ TEST_F(GuidesVisitorTest, AnEmptyFileHasNoGuides) {
 TEST_F(GuidesVisitorTest, GuidesArePushedInOrderEachWithVariablesOfItsOwn) {
     functor_map = {{"p", 10}, {"q", 11}};
     const expr* x = pool->make_var(0);
-    const guide first{.goal = pool->make_functor(11, {x}), .companions = {}, .var_count = 1};
+    const guide first{.goal = pool->make_functor(11, {x}), .companions = {}, .guard = {}, .var_count = 1};
     const guide second{
-        .goal = pool->make_functor(10, {x}), .companions = {pool->make_functor(11, {x})}, .var_count = 1};
+        .goal = pool->make_functor(10, {x}), .companions = {pool->make_functor(11, {x})}, .guard = {}, .var_count = 1};
     InSequence sequence;
     EXPECT_CALL(pushed, push(first));
     EXPECT_CALL(pushed, push(second));
-    visit("q(A). p(B) | q(B).");
+    visit("q(A). p(B) & q(B).");
 }

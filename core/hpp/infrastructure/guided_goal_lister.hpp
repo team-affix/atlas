@@ -10,13 +10,13 @@
 template<typename IListActiveGoals, typename IListGuides, typename IMatchGuide>
 struct guided_goal_lister {
     guided_goal_lister(const IListActiveGoals& list_active_goals, const IListGuides& list_guides,
-                       const IMatchGuide& match_guide);
+                       IMatchGuide& match_guide);
     const std::set<const goal_lineage*>& list_active_goals();
 
 private:
     const IListActiveGoals& list_active_goals_;
     const IListGuides& list_guides_;
-    const IMatchGuide& match_guide_;
+    IMatchGuide& match_guide_;
     std::set<const goal_lineage*> matching_;
 };
 
@@ -25,7 +25,7 @@ private:
 
 GUIDED_GOAL_LISTER_TEMPLATE
 GUIDED_GOAL_LISTER::guided_goal_lister(const IListActiveGoals& list_active_goals, const IListGuides& list_guides,
-                                       const IMatchGuide& match_guide)
+                                       IMatchGuide& match_guide)
     : list_active_goals_(list_active_goals)
     , list_guides_(list_guides)
     , match_guide_(match_guide)

@@ -5,8 +5,16 @@ database
     ;
 
 clause
-    : expr '.'
-    | expr ':-' body '.'
+    : expr END
+    | expr IMPLIED_BY body END
+    ;
+
+functions
+    : function* EOF
+    ;
+
+function
+    : functor (BAR functionBody)? (ARROW functionBody)? END
     ;
 
 guides
@@ -14,7 +22,19 @@ guides
     ;
 
 guide
-    : expr ('|' body)? '.'
+    : expr (WITH expr)* (BAR functionBody)? END
+    ;
+
+functionBody
+    : condition (',' condition)*
+    ;
+
+condition
+    : NOT condition
+    | IS_VARIABLE expr
+    | expr DECOMPOSE expr
+    | functor
+    | '(' condition ')'
     ;
 
 body
@@ -33,8 +53,17 @@ functor
 
 list
     : '[' ']'
-    | '[' expr (',' expr)* ('|' expr)? ']'
+    | '[' expr (',' expr)* (BAR expr)? ']'
     ;
+
+END         : '.' ;
+IMPLIED_BY  : ':-' ;
+ARROW       : '=>' ;
+BAR         : '|' ;
+WITH        : '&' ;
+NOT         : '!' ;
+IS_VARIABLE : '?' ;
+DECOMPOSE   : '=..' ;
 
 ATOM     : [a-z][a-zA-Z0-9_]*
          | [0-9]+

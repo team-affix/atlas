@@ -20,6 +20,9 @@
 #include "infrastructure/expr_querier.hpp"
 #include "infrastructure/get_resolution_rule.hpp"
 #include "infrastructure/get_unit_resolution.hpp"
+#include "infrastructure/frame_bump_allocator.hpp"
+#include "infrastructure/function_evaluator.hpp"
+#include "infrastructure/function_store.hpp"
 #include "infrastructure/globalizer.hpp"
 #include "infrastructure/goal_activator.hpp"
 #include "infrastructure/goal_candidates_activator.hpp"
@@ -27,8 +30,8 @@
 #include "infrastructure/goal_deactivator.hpp"
 #include "infrastructure/guide_matcher.hpp"
 #include "infrastructure/guided_goal_lister.hpp"
-#include "infrastructure/guides.hpp"
-#include "infrastructure/identical_term_checker.hpp"
+#include "infrastructure/guide_store.hpp"
+#include "infrastructure/identical_expr_checker.hpp"
 #include "infrastructure/initial_goal_activator.hpp"
 #include "infrastructure/initial_goal_exprs.hpp"
 #include "infrastructure/initial_goals_activator.hpp"
@@ -60,6 +63,7 @@
 #include "infrastructure/dbuct_unit_goals.hpp"
 
 #include "infrastructure/pattern_matcher.hpp"
+#include "infrastructure/pattern_variable_binder.hpp"
 #include "infrastructure/pns_active_goals.hpp"
 #include "infrastructure/pns_active_unit_goal_popper.hpp"
 #include "infrastructure/pns_base_read_recorder.hpp"
@@ -120,7 +124,9 @@
 #include "infrastructure/dbuct_pns_rule_chooser.hpp"
 
 // Composition root of Berkelium: Gallium's search with guides. The goals that may take a turn are the ones matched by
-// the first guide that matches any, or all of them if none does; the most constrained of those takes it.
+// the first guide that matches any, or all of them if none does; the most constrained of those takes it. A guide's
+// guard is evaluated over state of the guides' own (bindings laid over the binding log, frames, exprs), so it reads
+// the search's bindings and changes nothing of the search.
 struct dbuct_pns_berkelium_manifest {
     using shared_bind_map_t          = dbuct_bind_map<globalizer>;
     using binding_log_t              = pns_binding_log<globalizer>;
@@ -253,10 +259,19 @@ struct dbuct_pns_berkelium_manifest {
     using statistics_hub_t  = pns_goal_statistics_frame_hub<hub_t, hub_t,
                                                             pns_head_elimination_counts, pns_head_elimination_counts,
                                                             shared_representatives_t, shared_representatives_t>;
-    using identical_term_checker_t = identical_term_checker<shared_bind_map_t, globalizer>;
-    using pattern_matcher_t        = pattern_matcher<shared_bind_map_t, identical_term_checker_t>;
-    using guide_matcher_t          = guide_matcher<pns_active_goals, goal_exprs_t, pattern_matcher_t>;
-    using guided_goal_lister_t     = guided_goal_lister<pns_active_goals, guides, guide_matcher_t>;
+    using identical_expr_checker_t = identical_expr_checker<shared_bind_map_t, globalizer>;
+    using pattern_matcher_t        = pattern_matcher<shared_bind_map_t, identical_expr_checker_t>;
+    using guide_bind_map_t         = pns_overlay_bind_map<globalizer, binding_log_t>;
+    using guide_identical_expr_checker_t = identical_expr_checker<guide_bind_map_t, globalizer>;
+    using function_pattern_matcher_t = pattern_matcher<guide_bind_map_t, guide_identical_expr_checker_t>;
+    using pattern_variable_binder_t = pattern_variable_binder<globalizer, guide_bind_map_t>;
+    using function_evaluator_t     = function_evaluator<function_store, function_pattern_matcher_t,
+                                                        frame_bump_allocator, pattern_variable_binder_t,
+                                                        guide_bind_map_t, expr_pool>;
+    using guide_matcher_t          = guide_matcher<pns_active_goals, goal_exprs_t, pattern_matcher_t,
+                                                   frame_bump_allocator, pattern_variable_binder_t,
+                                                   function_evaluator_t, guide_bind_map_t, frame_bump_allocator>;
+    using guided_goal_lister_t     = guided_goal_lister<pns_active_goals, guide_store, guide_matcher_t>;
     using goal_chooser_t    = pns_constrained_goal_chooser<guided_goal_lister_t, pns_head_elimination_counts,
                                                            shared_degree_finder_t>;
     using nogood_child_finder_t = pns_nogood_child_finder<goal_candidate_rules_t, pns_lineage_pool, pns_path_cursor,
@@ -301,7 +316,8 @@ struct dbuct_pns_berkelium_manifest {
         uint32_t random_seed,
         double exploration_constant,
         double grant_k,
-        const guides& guides_in_order);
+        const guide_store& guides_in_order,
+        const function_store& functions);
 
     globalizer                     globalizer_;
     shared_bind_map_t              shared_bind_map_;
@@ -391,8 +407,15 @@ struct dbuct_pns_berkelium_manifest {
     pinning_interner_t             pinning_interner_;
     path_advancer_t                path_advancer_;
     rule_chooser_t                 rule_chooser_;
-    identical_term_checker_t       identical_term_checker_;
+    identical_expr_checker_t       identical_expr_checker_;
     pattern_matcher_t              pattern_matcher_;
+    frame_bump_allocator           guide_frame_allocator_;
+    expr_pool                      guide_expr_pool_;
+    guide_bind_map_t               guide_bind_map_;
+    guide_identical_expr_checker_t guide_identical_expr_checker_;
+    function_pattern_matcher_t     function_pattern_matcher_;
+    pattern_variable_binder_t      pattern_variable_binder_;
+    function_evaluator_t           function_evaluator_;
     guide_matcher_t                guide_matcher_;
     guided_goal_lister_t           guided_goal_lister_;
     goal_chooser_t                 goal_chooser_;

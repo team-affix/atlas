@@ -4,8 +4,8 @@
 % unit propagation takes it already.
 
 % Pick a bounded number while a mul is waiting for it.
-lt(X, suc(_)) | mul(X, _, _).
-lt(Y, suc(_)) | mul(_, Y, _).
+lt(X, suc(_)) & mul(X, _, _).
+lt(Y, suc(_)) & mul(_, Y, _).
 
 % Split a known sum that a mul feeds into.
-add(W, Y, suc(_)) | mul(_, Y, W).
+add(W, Y, suc(_)) & mul(_, Y, W).

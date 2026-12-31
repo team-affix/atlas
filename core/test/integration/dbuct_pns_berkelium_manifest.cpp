@@ -1,7 +1,8 @@
 // Integration: dbuct_pns_berkelium_manifest, the prefix-nogood solver with guides, wired from real components.
 //
 // The contract checked here: guides decide only which goal comes next, so any guides leave the answers unchanged; they
-// match goals under the live bindings; and the goal they name is the one that is resolved.
+// match goals under the live bindings; the goal they name is the one that is resolved; and a guard decides whether a
+// guide applies, by looking at the live bindings without changing them.
 
 #include <cstddef>
 #include <cstdint>
@@ -14,7 +15,9 @@
 #include "infrastructure/dbuct_pns_berkelium_runtime.hpp"
 #include "infrastructure/dbuct_pns_gallium_runtime.hpp"
 #include "infrastructure/expr_pool.hpp"
-#include "infrastructure/guides.hpp"
+#include "infrastructure/function_store.hpp"
+#include "infrastructure/functor_names.hpp"
+#include "infrastructure/guide_store.hpp"
 #include "infrastructure/initial_goal_exprs.hpp"
 #include "value_objects/expr.hpp"
 #include "functor_fixture.hpp"
@@ -56,7 +59,7 @@ struct DbuctPnsBerkeliumManifestIntegrationTest : public ::testing::Test {
     dbuct_pns_berkelium_runtime make_berkelium(uint32_t initial_var_count, uint32_t seed) {
         return dbuct_pns_berkelium_runtime{
             database, initial_goals, initial_var_count, k_budget, seed, k_exploration_constant, k_grant_k,
-            guides_in_order};
+            guides_in_order, functions};
     }
 
     // Under several seeds, the guides leave Gallium's answers unchanged: each found once, and then a refutation.
@@ -90,6 +93,31 @@ struct DbuctPnsBerkeliumManifestIntegrationTest : public ::testing::Test {
         return number;
     }
 
+    const expr* is_variable(const expr* asked) {
+        return pool.make_functor(k_is_variable_functor_id, {asked});
+    }
+
+    const expr* negation(const expr* negated) {
+        return pool.make_functor(k_not_functor_id, {negated});
+    }
+
+    // known(T) => !?T.
+    // number(z).
+    // number(T) => T =.. [s, N], number(N).
+    void push_functions() {
+        functions.push({.head = fun("known", {var(0)}), .guard = {}, .body = {negation(is_variable(var(0)))},
+                        .var_count = 1});
+        functions.push({.head = fun("number", {fun("z", {})}), .guard = {}, .body = {}, .var_count = 0});
+        const expr* name_and_argument = pool.make_functor(
+            k_cons_functor_id,
+            {fun("s", {}), pool.make_functor(k_cons_functor_id, {var(1), pool.make_functor(k_nil_functor_id, {})})});
+        functions.push({.head = fun("number", {var(0)}),
+                        .guard = {},
+                        .body = {pool.make_functor(k_decompose_functor_id, {var(0), name_and_argument}),
+                                 fun("number", {var(1)})},
+                        .var_count = 2});
+    }
+
     // add(X, Y, 6), add(Y, Z, 4): five models.
     void push_two_sums() {
         database.push(rule{fun("add", {peano(0), var(0), var(0)}), {}, 0});
@@ -109,7 +137,8 @@ struct DbuctPnsBerkeliumManifestIntegrationTest : public ::testing::Test {
     test_functors functors;
     db database;
     initial_goal_exprs initial_goals;
-    guides guides_in_order;
+    guide_store guides_in_order;
+    function_store functions;
     expr_pool pool;
 };
 
@@ -122,8 +151,10 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, WithoutGuidesTheAnswersAreGalli
 
 TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, GuidesForKnownNumbersLeaveTheAnswersUnchanged) {
     push_two_sums();
-    guides_in_order.push({.goal = fun("add", {fun("s", {var(0)}), var(1), var(2)}), .companions = {}, .var_count = 3});
-    guides_in_order.push({.goal = fun("add", {var(0), var(1), fun("s", {var(2)})}), .companions = {}, .var_count = 3});
+    guides_in_order.push({.goal = fun("add", {fun("s", {var(0)}), var(1), var(2)}), .companions = {}, .guard = {},
+                          .var_count = 3});
+    guides_in_order.push({.goal = fun("add", {var(0), var(1), fun("s", {var(2)})}), .companions = {}, .guard = {},
+                          .var_count = 3});
     expect_galliums_answers(3);
 }
 
@@ -131,8 +162,8 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, GuidesWithCompanionsAndSharedVa
     push_two_sums();
     guides_in_order.push({.goal = fun("add", {var(0), var(1), var(2)}),
                           .companions = {fun("add", {var(1), var(3), fun("s", {var(4)})})},
-                          .var_count = 5});
-    guides_in_order.push({.goal = fun("add", {var(0), var(0), var(1)}), .companions = {}, .var_count = 2});
+                          .guard = {}, .var_count = 5});
+    guides_in_order.push({.goal = fun("add", {var(0), var(0), var(1)}), .companions = {}, .guard = {}, .var_count = 2});
     expect_galliums_answers(3);
 }
 
@@ -148,10 +179,10 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, TheGoalAGuideNamesIsTheOneDecid
         initial_goal_exprs goals;
         goals.push(fun("first", {var(0)}));
         goals.push(fun("second", {var(0)}));
-        guides one_guide;
-        one_guide.push({.goal = fun(named, {var(0)}), .companions = {}, .var_count = 1});
+        guide_store one_guide;
+        one_guide.push({.goal = fun(named, {var(0)}), .companions = {}, .guard = {}, .var_count = 1});
         dbuct_pns_berkelium_runtime berkelium{two_goals, goals, 1, k_budget, 1, k_exploration_constant, k_grant_k,
-                                              one_guide};
+                                              one_guide, functions};
         size_t decision_count = 0;
         while (berkelium.next()) {
             if (!berkelium.solved())
@@ -166,11 +197,74 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, TheGoalAGuideNamesIsTheOneDecid
     }
 }
 
+// Guards that call functions, take numbers apart and fail on unknown ones are evaluated all through the search, at
+// every depth and under every binding it makes.
+TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, GuardsLeaveTheAnswersUnchanged) {
+    push_two_sums();
+    push_functions();
+    guides_in_order.push({.goal = fun("add", {var(0), var(1), var(2)}),
+                          .companions = {},
+                          .guard = {fun("number", {var(2)}), is_variable(var(0))},
+                          .var_count = 3});
+    guides_in_order.push({.goal = fun("add", {var(0), var(1), var(2)}),
+                          .companions = {fun("add", {var(1), var(3), var(4)})},
+                          .guard = {fun("known", {var(4)}), negation(fun("number", {var(1)}))},
+                          .var_count = 5});
+    guides_in_order.push({.goal = var(0), .companions = {}, .guard = {fun("nobody_wrote_this", {var(0)})},
+                          .var_count = 1});
+    expect_galliums_answers(3);
+}
+
+// first(X) and second(X) both hold for 0 and 1, and whichever goes first is the one decided. The guide for first comes
+// first, so first is decided unless its guard keeps the guide from applying.
+TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AGuardDecidesWhetherItsGuideApplies) {
+    push_functions();
+    struct guarded_case {
+        std::vector<const expr*> guard;
+        subgoal_id decided;
+    };
+    const std::vector<guarded_case> cases{
+        {.guard = {is_variable(var(0))}, .decided = 0},
+        {.guard = {negation(fun("known", {var(0)}))}, .decided = 0},
+        {.guard = {fun("known", {var(0)})}, .decided = 1},
+        {.guard = {fun("number", {var(0)})}, .decided = 1},
+        {.guard = {is_variable(var(0)), fun("nobody_wrote_this", {})}, .decided = 1},
+    };
+    for (size_t index = 0; index < cases.size(); ++index) {
+        db two_goals;
+        for (const char* name : {"first", "second"}) {
+            for (size_t value = 0; value < 2; ++value)
+                two_goals.push(rule{fun(name, {peano(value)}), {}, 0});
+        }
+        initial_goal_exprs goals;
+        goals.push(fun("first", {var(0)}));
+        goals.push(fun("second", {var(0)}));
+        guide_store two_guides;
+        two_guides.push({.goal = fun("first", {var(0)}), .companions = {}, .guard = cases[index].guard,
+                         .var_count = 1});
+        two_guides.push({.goal = fun("second", {var(0)}), .companions = {}, .guard = {}, .var_count = 1});
+        dbuct_pns_berkelium_runtime berkelium{two_goals, goals, 1, k_budget, 1, k_exploration_constant, k_grant_k,
+                                              two_guides, functions};
+        size_t decision_count = 0;
+        while (berkelium.next()) {
+            if (!berkelium.solved())
+                continue;
+            const lemma decisions = berkelium.derive_decision_lemma();
+            for (const resolution_lineage* decision : decisions.get_resolutions()) {
+                EXPECT_EQ(decision->parent->idx, cases[index].decided) << "case " << index;
+                ++decision_count;
+            }
+        }
+        EXPECT_GT(decision_count, 0) << "case " << index;
+    }
+}
+
 // The endless recursion is always the goal the guide names. The tree still gives the other rule its turn.
 TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AGuideThatFollowsAnEndlessGoalHidesNoSolution) {
     push_naturals();
     initial_goals.push(fun("nat", {var(1)}));
-    guides_in_order.push({.goal = fun("nat", {var(0)}), .companions = {fun("nat", {var(1)})}, .var_count = 2});
+    guides_in_order.push({.goal = fun("nat", {var(0)}), .companions = {fun("nat", {var(1)})}, .guard = {},
+                          .var_count = 2});
     dbuct_pns_berkelium_runtime berkelium = make_berkelium(2, 1);
     const solve_record got = run(berkelium, 2, 400);
     EXPECT_FALSE(got.refuted);

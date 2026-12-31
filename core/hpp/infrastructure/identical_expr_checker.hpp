@@ -1,5 +1,5 @@
-#ifndef IDENTICAL_TERM_CHECKER_HPP
-#define IDENTICAL_TERM_CHECKER_HPP
+#ifndef IDENTICAL_EXPR_CHECKER_HPP
+#define IDENTICAL_EXPR_CHECKER_HPP
 
 #include <cstddef>
 #include <variant>
@@ -8,8 +8,8 @@
 // Tells whether two terms are the same term under the current bindings. It binds nothing, so two different unbound
 // variables are not the same.
 template<typename IWhnf, typename IGlobalize>
-struct identical_term_checker {
-    identical_term_checker(IWhnf& whnf, const IGlobalize& globalize);
+struct identical_expr_checker {
+    identical_expr_checker(IWhnf& whnf, const IGlobalize& globalize);
     bool identical(framed_expr left, framed_expr right) const;
 
 private:
@@ -17,16 +17,16 @@ private:
     const IGlobalize& globalize_;
 };
 
-#define IDENTICAL_TERM_CHECKER_TEMPLATE template<typename IWhnf, typename IGlobalize>
-#define IDENTICAL_TERM_CHECKER          identical_term_checker<IWhnf, IGlobalize>
+#define IDENTICAL_EXPR_CHECKER_TEMPLATE template<typename IWhnf, typename IGlobalize>
+#define IDENTICAL_EXPR_CHECKER          identical_expr_checker<IWhnf, IGlobalize>
 
-IDENTICAL_TERM_CHECKER_TEMPLATE
-IDENTICAL_TERM_CHECKER::identical_term_checker(IWhnf& whnf, const IGlobalize& globalize)
+IDENTICAL_EXPR_CHECKER_TEMPLATE
+IDENTICAL_EXPR_CHECKER::identical_expr_checker(IWhnf& whnf, const IGlobalize& globalize)
     : whnf_(whnf)
     , globalize_(globalize) {}
 
-IDENTICAL_TERM_CHECKER_TEMPLATE
-bool IDENTICAL_TERM_CHECKER::identical(framed_expr left, framed_expr right) const {
+IDENTICAL_EXPR_CHECKER_TEMPLATE
+bool IDENTICAL_EXPR_CHECKER::identical(framed_expr left, framed_expr right) const {
     if (left == right)
         return true;
     const framed_expr bound_left = whnf_.whnf(left);
@@ -50,7 +50,7 @@ bool IDENTICAL_TERM_CHECKER::identical(framed_expr left, framed_expr right) cons
     return true;
 }
 
-#undef IDENTICAL_TERM_CHECKER
-#undef IDENTICAL_TERM_CHECKER_TEMPLATE
+#undef IDENTICAL_EXPR_CHECKER
+#undef IDENTICAL_EXPR_CHECKER_TEMPLATE
 
 #endif

@@ -15,7 +15,7 @@
 #include "infrastructure/initial_goal_exprs.hpp"
 #include "infrastructure/non_backtracking_var_sequencer.hpp"
 #include "infrastructure/dbuct_pns_berkelium_runtime.hpp"
-#include "infrastructure/guides.hpp"
+#include "infrastructure/guide_store.hpp"
 #include "infrastructure/pause_poller.hpp"
 #include "infrastructure/print_bindings.hpp"
 #include "infrastructure/print_progress.hpp"
@@ -28,8 +28,8 @@
 #include "infrastructure/functor_names.hpp"
 #include "infrastructure/var_names.hpp"
 
-// CLI handler for the `dbuct-pns-berkelium` command: parses the database, the goals and the guide files, whose guides are
-// asked in the order given, wires up a dbuct_pns_berkelium_runtime, and drives the shared solve loop that prints
+// CLI handler for the `dbuct-pns-berkelium` command: parses the database, the goals, the guide files, whose guides are
+// asked in the order given, and the function files their guards call, wires up a dbuct_pns_berkelium_runtime, and drives the shared solve loop that prints
 // solutions and progress.
 struct dbuct_pns_berkelium_command_handler {
     using printer_t = expr_printer<id_var_printer, named_functor_printer<functor_names>>;
@@ -48,6 +48,7 @@ struct dbuct_pns_berkelium_command_handler {
         double exploration_constant,
         double grant_k,
         const std::vector<std::string>& guide_paths,
+        const std::vector<std::string>& function_paths,
         size_t sim_progress_interval);
 
     void operator()();
@@ -65,7 +66,8 @@ private:
     db database_;
     initial_goal_exprs initial_goals_;
     std::map<std::string, uint32_t> var_name_to_idx_;
-    guides guides_;
+    guide_store guides_;
+    function_store functions_;
     std::optional<dbuct_pns_berkelium_runtime> runtime_;
     steady_now clock_;
     SolveTimer solve_timer_;

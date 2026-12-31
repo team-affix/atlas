@@ -171,7 +171,8 @@ no overloads, no default args, no default member initializers. Paired operations
   composition), `dbuct_pns_uranium_` (Uranium's composition: Gallium plus trimming below nogoods),
   `dbuct_pns_plutonium_` (Plutonium's composition: Uranium over file-backed, paged path and tree stores),
   `dbuct_pns_curium_` (Curium's composition: Gallium plus tables of answers shared between goals),
-  `dbuct_pns_berkelium_` (Berkelium's composition: Gallium plus guide files, which say which goals to take first).
+  `dbuct_pns_berkelium_` (Berkelium's composition: Gallium plus guide files, which say which goals to take first, and
+  function files, which the guards of guides call).
 
 ## PUD-specific decisions (from docs/pud-solver-architecture.md)
 

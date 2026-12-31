@@ -1,0 +1,3 @@
+% whether a number is below another
+less(zero, suc(_)).
+less(suc(X), suc(Y)) => less(X, Y).
