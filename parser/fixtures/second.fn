@@ -1,1 +1,1 @@
-known(T) => !?T.
+known(T) | !?T -> yes.

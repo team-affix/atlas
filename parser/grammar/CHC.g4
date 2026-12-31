@@ -14,7 +14,7 @@ functions
     ;
 
 function
-    : functor (BAR functionBody)? (ARROW functionBody)? END
+    : functor (BAR functionBody)? (ARROW functionBody)? RESULT functionResult END
     ;
 
 guides
@@ -25,6 +25,10 @@ guide
     : expr (WITH expr)* (BAR functionBody)? END
     ;
 
+functionResult
+    : expr
+    ;
+
 functionBody
     : condition (',' condition)*
     ;
@@ -33,7 +37,7 @@ condition
     : NOT condition
     | IS_VARIABLE expr
     | expr DECOMPOSE expr
-    | functor
+    | expr CALL functor
     | '(' condition ')'
     ;
 
@@ -64,6 +68,8 @@ WITH        : '&' ;
 NOT         : '!' ;
 IS_VARIABLE : '?' ;
 DECOMPOSE   : '=..' ;
+RESULT      : '->' ;
+CALL        : ':=' ;
 
 ATOM     : [a-z][a-zA-Z0-9_]*
          | [0-9]+

@@ -1,31 +1,32 @@
 % Functions about exprs in general, for the guards of guide files. Pass it with
 % --functions cli/examples/arithmetic/terms.fn.
 %
-% A function only looks: it holds or it does not, and it never binds a variable of the search.
+% A function only looks: it gives a result or nothing, and it never binds a variable of the search. Each of these
+% gives yes or nothing.
 
 % T is not an unbound variable.
-known(T) => !?T.
+known(T) | !?T -> yes.
 
 % The two are the same expr right now.
-same(X, X).
+same(X, X) -> yes.
 
 % T has no unbound variable anywhere in it.
-ground(T) => T =.. [_ | Args], all_ground(Args).
-all_ground([]).
-all_ground([T | Ts]) => ground(T), all_ground(Ts).
+ground(T) | T =.. [_ | Args] => R := all_ground(Args) -> R.
+all_ground([]) -> yes.
+all_ground([T | Ts]) | yes := ground(T) => R := all_ground(Ts) -> R.
 
 % X is T or is somewhere inside it.
-occurs(X, X).
-occurs(X, T) => T =.. [_ | Args], occurs_any(X, Args).
-occurs_any(X, [T | _]) | occurs(X, T).
-occurs_any(X, [_ | Ts]) => occurs_any(X, Ts).
+occurs(X, X) -> yes.
+occurs(X, T) | T =.. [_ | Args] => R := occurs_any(X, Args) -> R.
+occurs_any(X, [T | _]) | yes := occurs(X, T) -> yes.
+occurs_any(X, [_ | Ts]) => R := occurs_any(X, Ts) -> R.
 
-% A and B can never become the same, whatever their variables are bound to later. When it does not hold they may
+% A and B can never become the same, whatever their variables are bound to later. When it gives nothing they may
 % still never become the same: it does not see that X and suc(X) cannot.
-apart(A, B) => A =.. [F | As], B =.. [G | Bs], functors_apart(F, As, G, Bs).
-functors_apart(F, As, F, Bs) => any_apart(As, Bs).
-functors_apart(_, _, _, _).
-any_apart([A | _], [B | _]) | apart(A, B).
-any_apart([_ | As], [_ | Bs]) => any_apart(As, Bs).
-any_apart([], [_ | _]).
-any_apart([_ | _], []).
+apart(A, B) | A =.. [F | As], B =.. [G | Bs] => R := functors_apart(F, As, G, Bs) -> R.
+functors_apart(F, As, F, Bs) => R := any_apart(As, Bs) -> R.
+functors_apart(_, _, _, _) -> yes.
+any_apart([A | _], [B | _]) | yes := apart(A, B) -> yes.
+any_apart([_ | As], [_ | Bs]) => R := any_apart(As, Bs) -> R.
+any_apart([], [_ | _]) -> yes.
+any_apart([_ | _], []) -> yes.

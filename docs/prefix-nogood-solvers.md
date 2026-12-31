@@ -407,7 +407,7 @@ after an `&`, then optionally a bar and a guard that must hold.
 ```
 lt(X, suc(_)).                        % take an lt whose bound is known
 lt(X, suc(_)) & mul(X, _, _).         % the same, but only while a mul is waiting for X
-lt(X, N) & mul(X, _, _) | ground(N).  % the same, but only if the bound has no unbound variable in it
+lt(X, N) & mul(X, _, _) | yes := ground(N).  % the same, but only if the bound has no unbound variable in it
 ```
 
 `--guide PATH` reads a file, and can be repeated. The files are joined in the order given into one list, and in guides,
@@ -439,56 +439,66 @@ cost more when many goals are active.
 ### Functions
 
 A guard is a list of conditions about the exprs the guide matched, and all of them must hold. A condition only looks: it
-holds or it does not, and it never binds a variable of the search. There are three built-in conditions, and every other
-condition is a call of a function from a function file.
+holds or it does not, and it never binds a variable of the search. There are four conditions, all built in. A function
+from a function file is called only on the right of a `:=`.
 
 | Condition | Holds if |
 |---|---|
 | `?X` | X is an unbound variable right now |
 | `!C` | the condition C does not hold |
 | `T =.. [F \| Args]` | T is a functor right now, and the list matches its name followed by its arguments |
-| `name(...)` | the function call holds |
+| `P := name(...)` | the function call gives a result, and the pattern P matches it |
 
 **Function files.** `--functions PATH` reads a file, and can be repeated. Each line is one case of a function: a head,
-then optionally a bar and a guard, then optionally an arrow and a body (`CHC.g4`, rule `functions`).
+then optionally a bar and a guard, then optionally `=>` and steps, then `->` and the result (`CHC.g4`, rule
+`functions`). A guard and steps are lists of the conditions above. Every case has a result.
 `cli/examples/arithmetic/terms.fn` is an example, and `cli/examples/arithmetic/guarded.guide` has guides that call it.
 
 ```
-known(T) => !?T.
+known(T) | !?T -> yes.
 
-less(zero, suc(_)).
-less(suc(X), suc(Y)) => less(X, Y).
+less(zero, suc(_)) -> yes.
+less(suc(X), suc(Y)) => R := less(X, Y) -> R.
 
-min(X, Y, M) | less(X, Y) => same(M, X).
-min(X, Y, M) => same(M, Y).
+min(X, Y) | yes := less(X, Y) -> X.
+min(X, Y) -> Y.
 
-ground(T) => T =.. [_ | Args], all_ground(Args).
+plus(zero, Y) -> Y.
+plus(suc(X), Y) => R := plus(X, Y) -> suc(R).
+
+times(zero, _) -> zero.
+times(suc(X), Y) => P := times(X, Y), R := plus(Y, P) -> R.
 ```
 
 **How a call is decided** (`function_evaluator`). The cases of the function are tried in the order they were read. The
-first case whose head matches the call and whose guard holds decides it: the call holds if that case's body holds, and
-no later case is tried. A case without a body holds. So a line reads as follows.
+first case whose head matches the call and whose guard holds decides it, and no later case is tried. If that case's
+steps all hold, the call gives the case's result. If one does not, the call gives nothing.
 
-| Line | Means |
+| Part | Means |
 |---|---|
-| `head.` | holds |
-| `head \| guard.` | holds if the guard does, otherwise the next case is tried |
-| `head => body.` | decided here: holds if the body does |
-| `head \| guard => body.` | if the guard holds, decided here by the body, otherwise the next case is tried |
+| `head` | what the call is matched against |
+| `\| guard` | whether this case decides the call; if it does not hold, the next case is tried |
+| `=> steps` | what is evaluated once the case decides the call |
+| `-> result` | the expr the call gives |
 
+- The result, the arguments of a call and the patterns are exprs as they are written. Nothing in them is evaluated, so
+  a call is never written inside another expr: `suc(R)` as a result is the functor `suc` around what R stands for.
+- `yes` in the examples is an atom like any other. A function that only answers a question gives some atom, and the
+  caller asks with `yes := known(N)`.
 - A head is matched like a guide's goal: one way, under the current bindings, and a variable used twice must stand
   for the same expr. An unbound variable of the search does not match `suc(_)`.
-- A call no case decides does not hold. That includes a function nobody wrote, and a call with another number of
-  arguments.
-- A variable must have a value where it is used: it is in the head (in a guide, in the goal or a companion), or in the
-  list of an earlier `=..`. Otherwise the file is refused when it is read. What a `=..` gives a value under a `!` is
-  forgotten after the `!`.
-- In the list of a `=..`, a variable that has a value already is compared, and the others are given their value.
+- A call no case decides gives nothing, so its `:=` does not hold. That includes a function nobody wrote, and a call
+  with another number of arguments.
+- A variable must have a value where it is used: it is in the head (in a guide, in the goal or a companion), in the
+  list of an earlier `=..`, or in the pattern of an earlier `:=`. Otherwise the file is refused when it is read. What
+  a `=..` or a `:=` gives a value under a `!` is forgotten after the `!`.
+- In the list of a `=..` and the pattern of a `:=`, a variable that has a value already is compared, and the others
+  are given their value.
 - Nothing stops a function that never ends.
 
-A line like `less(zero, suc(_)).` is a fact in a `.chc` file, a case in a function file and a guide in a guide file. The
-file it is in says which. A function is never used to solve a goal, and a rule is never called by a guard, so a problem
-and a function file can both use a name.
+A line like `less(zero, suc(_)).` is a fact in a `.chc` file and a guide in a guide file. The file it is in says which.
+A function is never used to solve a goal, and a rule is never called by a guard, so a problem and a function file can
+both use a name.
 
 **What evaluating touches.** Each case that is tried, and each guide whose guard is evaluated, gets a frame of its own,
 as a rule does when it is resolved with. These frames, the bindings of their variables (`pattern_variable_binder`), and

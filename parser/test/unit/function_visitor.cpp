@@ -1,4 +1,5 @@
-// function_visitor: one line of a function file → function_case{head, guard, body}, its variables numbered from zero.
+// function_visitor: one line of a function file → function_case{head, guard, steps, result}, its variables numbered
+// from zero.
 
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
@@ -37,6 +38,9 @@ struct FunctionVisitorTest : ParserCoreFixture {
         return std::any_cast<function_case>(fv.visitFunction(ctx));
     }
 
+    const expr* call(const expr* pattern, const expr* called) {
+        return pool->make_functor(k_call_functor_id, {pattern, called});
+    }
     const expr* fun(const std::string& name, const std::vector<const expr*>& args) {
         return pool->make_functor(functor_map.at(name), args);
     }
@@ -44,56 +48,74 @@ struct FunctionVisitorTest : ParserCoreFixture {
 
 }
 
-TEST_F(FunctionVisitorTest, AHeadAloneHasNoGuardAndNoBody) {
-    const function_case read = visit("less(zero, suc(_)).");
+TEST_F(FunctionVisitorTest, AHeadAndAResultAloneHaveNoGuardAndNoSteps) {
+    const function_case read = visit("less(zero, suc(_)) -> yes.");
     EXPECT_EQ(read.head, fun("less", {fun("zero", {}), fun("suc", {pool->make_var(0)})}));
     EXPECT_THAT(read.guard, IsEmpty());
-    EXPECT_THAT(read.body, IsEmpty());
+    EXPECT_THAT(read.steps, IsEmpty());
+    EXPECT_EQ(read.result, fun("yes", {}));
     EXPECT_EQ(read.var_count, 1);
 }
 
-TEST_F(FunctionVisitorTest, WhatFollowsTheArrowIsTheBody) {
-    const function_case read = visit("less(suc(X), suc(Y)) => less(X, Y).");
+TEST_F(FunctionVisitorTest, WhatFollowsTheArrowAreTheSteps) {
+    const function_case read = visit("plus(suc(X), Y) => R := plus(X, Y) -> suc(R).");
     const expr* x = pool->make_var(0);
     const expr* y = pool->make_var(1);
-    EXPECT_EQ(read.head, fun("less", {fun("suc", {x}), fun("suc", {y})}));
+    const expr* r = pool->make_var(2);
+    const expr* plus = fun("plus", {x, y});
+    EXPECT_EQ(read.head, fun("plus", {fun("suc", {x}), y}));
     EXPECT_THAT(read.guard, IsEmpty());
-    EXPECT_THAT(read.body, ElementsAre(fun("less", {x, y})));
-    EXPECT_EQ(read.var_count, 2);
+    EXPECT_THAT(read.steps, ElementsAre(call(r, plus)));
+    EXPECT_EQ(read.result, fun("suc", {r}));
+    EXPECT_EQ(read.var_count, 3);
 }
 
 TEST_F(FunctionVisitorTest, WhatFollowsTheBarIsTheGuard) {
-    const function_case read = visit("occurs_any(X, [T | _]) | occurs(X, T).");
-    EXPECT_THAT(read.guard, ElementsAre(fun("occurs", {pool->make_var(0), pool->make_var(1)})));
-    EXPECT_THAT(read.body, IsEmpty());
+    const function_case read = visit("occurs_any(X, [T | _]) | yes := occurs(X, T) -> yes.");
+    const expr* occurs = fun("occurs", {pool->make_var(0), pool->make_var(1)});
+    EXPECT_THAT(read.guard, ElementsAre(call(fun("yes", {}), occurs)));
+    EXPECT_THAT(read.steps, IsEmpty());
+    EXPECT_EQ(read.result, fun("yes", {}));
     EXPECT_EQ(read.var_count, 3);
 }
 
-TEST_F(FunctionVisitorTest, ALineMayHaveBothAGuardAndABody) {
-    const function_case read = visit("min(X, Y, M) | less(X, Y) => same(M, X).");
+TEST_F(FunctionVisitorTest, ALineMayHaveAGuardAndStepsBeforeItsResult) {
+    const function_case read = visit("twice_min(X, Y) | yes := less(X, Y) => R := plus(X, X) -> R.");
     const expr* x = pool->make_var(0);
     const expr* y = pool->make_var(1);
-    const expr* m = pool->make_var(2);
-    EXPECT_THAT(read.guard, ElementsAre(fun("less", {x, y})));
-    EXPECT_THAT(read.body, ElementsAre(fun("same", {m, x})));
+    const expr* r = pool->make_var(2);
+    const expr* less = fun("less", {x, y});
+    const expr* plus = fun("plus", {x, x});
+    EXPECT_THAT(read.guard, ElementsAre(call(fun("yes", {}), less)));
+    EXPECT_THAT(read.steps, ElementsAre(call(r, plus)));
+    EXPECT_EQ(read.result, r);
 }
 
-TEST_F(FunctionVisitorTest, WhatADecompositionInTheGuardGivesAValueTheBodyMayUse) {
-    const function_case read = visit("ground(T) | T =.. [_ | Args] => all_ground(Args).");
-    EXPECT_THAT(read.body, ElementsAre(fun("all_ground", {pool->make_var(2)})));
-    EXPECT_EQ(read.var_count, 3);
+TEST_F(FunctionVisitorTest, WhatTheGuardGivesAValueTheStepsAndTheResultMayUse) {
+    const function_case read = visit("ground(T) | T =.. [F | Args] => R := all_ground(Args) -> done(F, R).");
+    const expr* all_ground = fun("all_ground", {pool->make_var(2)});
+    EXPECT_THAT(read.steps, ElementsAre(call(pool->make_var(3), all_ground)));
+    EXPECT_EQ(read.result, fun("done", {pool->make_var(1), pool->make_var(3)}));
+    EXPECT_EQ(read.var_count, 4);
 }
 
-TEST_F(FunctionVisitorTest, ABodyVariableTheHeadDoesNotGiveAValueIsRefused) {
-    EXPECT_THROW(visit("f(X) => g(Y)."), std::runtime_error);
-    EXPECT_THROW(visit("f(X) | ?Y."), std::runtime_error);
+TEST_F(FunctionVisitorTest, AVariableNothingGivesAValueIsRefused) {
+    EXPECT_THROW(visit("f(X) => R := g(Y) -> R."), std::runtime_error);
+    EXPECT_THROW(visit("f(X) | ?Y -> X."), std::runtime_error);
+    EXPECT_THROW(visit("f(X) -> Y."), std::runtime_error);
+    EXPECT_THROW(visit("f(X) -> _."), std::runtime_error);
 }
 
-TEST_F(FunctionVisitorTest, AHeadMustBeAFunctorAndALineIsNoRuleOrGuide) {
-    EXPECT_EQ(syntax_errors("less(zero, suc(_)). less(suc(X), suc(Y)) => less(X, Y)."), 0);
-    EXPECT_GT(syntax_errors("X => f(X)."), 0);
+TEST_F(FunctionVisitorTest, ALineMustHaveAFunctorHeadAndAResultAndIsNoRuleOrGuide) {
+    EXPECT_EQ(syntax_errors("less(zero, suc(_)) -> yes. less(suc(X), suc(Y)) => R := less(X, Y) -> R."), 0);
+    EXPECT_GT(syntax_errors("less(zero, suc(_))."), 0);
+    EXPECT_GT(syntax_errors("f(X) => R := g(X)."), 0);
+    EXPECT_GT(syntax_errors("f(X) | ?X."), 0);
+    EXPECT_GT(syntax_errors("X -> f(X)."), 0);
     EXPECT_GT(syntax_errors("f(X) :- g(X)."), 0);
     EXPECT_GT(syntax_errors("f(X) & g(X)."), 0);
-    EXPECT_GT(syntax_errors("f(X) => ."), 0);
-    EXPECT_GT(syntax_errors("f(X) => g(X) | h(X)."), 0);
+    EXPECT_GT(syntax_errors("f(X) => -> X."), 0);
+    EXPECT_GT(syntax_errors("f(X) => ?X | ?X -> X."), 0);
+    EXPECT_GT(syntax_errors("f(X) -> X => ?X."), 0);
+    EXPECT_GT(syntax_errors("f(X) -> X, X."), 0);
 }

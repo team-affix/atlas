@@ -12,14 +12,15 @@
 #include "infrastructure/functor_names.hpp"
 #include "value_objects/expr.hpp"
 
-// Reads the conditions of a guard or a body, each as an expr: a call as it is written, and ?X, !C and T =.. L as the
-// built-in functors. A variable must have a value where it is used: only the list of =.. gives new ones a value, and
-// what it gives under a ! is forgotten after it.
+// Reads the conditions of a guard or the steps of a line, each as an expr: ?X, !C, T =.. L and P := C as the built-in
+// functors. It also reads the result of a line. A variable must have a value where it is used: only the list of =..
+// and the pattern of := give new ones a value, and what they give under a ! is forgotten after it.
 template<typename IMakeFunctor, typename IMakeVar, typename IVarSequencer>
 struct function_body_visitor : public CHCBaseVisitor {
     function_body_visitor(IMakeFunctor&, IMakeVar&, IVarSequencer&,
                           std::map<std::string, uint32_t>&, std::map<std::string, uint32_t>&, uint32_t&);
     antlrcpp::Any visitFunctionBody(CHCParser::FunctionBodyContext*) override;
+    antlrcpp::Any visitFunctionResult(CHCParser::FunctionResultContext*) override;
 private:
     antlrcpp::Any visitCondition(CHCParser::ConditionContext*) override;
     const expr* visit_valued(antlr4::tree::ParseTree*);
@@ -56,6 +57,11 @@ antlrcpp::Any FUNCTION_BODY_VISITOR::visitFunctionBody(CHCParser::FunctionBodyCo
 }
 
 FUNCTION_BODY_VISITOR_TEMPLATE
+antlrcpp::Any FUNCTION_BODY_VISITOR::visitFunctionResult(CHCParser::FunctionResultContext* ctx) {
+    return visit_valued(ctx->expr());
+}
+
+FUNCTION_BODY_VISITOR_TEMPLATE
 antlrcpp::Any FUNCTION_BODY_VISITOR::visitCondition(CHCParser::ConditionContext* ctx) {
     if (ctx->NOT() != nullptr) {
         const std::map<std::string, uint32_t> valued_before = var_map_;
@@ -71,8 +77,12 @@ antlrcpp::Any FUNCTION_BODY_VISITOR::visitCondition(CHCParser::ConditionContext*
         const expr* list = std::any_cast<const expr*>(ev.visit(ctx->expr(1)));
         return (const expr*)make_functor_.make_functor(k_decompose_functor_id, {decomposed, list});
     }
-    if (ctx->functor() != nullptr)
-        return visit_valued(ctx->functor());
+    if (ctx->CALL() != nullptr) {
+        const expr* called = visit_valued(ctx->functor());
+        expr_visitor ev(make_functor_, make_var_, var_seq_, var_map_, functor_map_, next_functor_id_);
+        const expr* pattern = std::any_cast<const expr*>(ev.visit(ctx->expr(0)));
+        return (const expr*)make_functor_.make_functor(k_call_functor_id, {pattern, called});
+    }
     return visitCondition(ctx->condition());
 }
 

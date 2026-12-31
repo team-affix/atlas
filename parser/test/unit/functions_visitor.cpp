@@ -40,15 +40,16 @@ TEST_F(FunctionsVisitorTest, AnEmptyFilePushesNothing) {
 }
 
 TEST_F(FunctionsVisitorTest, LinesArePushedInOrderEachWithItsOwnVariables) {
-    functor_map = {{"same", 10}, {"known", 11}};
-    next_functor_id = 12;
+    functor_map = {{"same", 10}, {"known", 11}, {"yes", 12}};
+    next_functor_id = 13;
     const expr* x = pool->make_var(0);
     const expr* is_variable = pool->make_functor(k_is_variable_functor_id, {x});
+    const expr* yes = pool->make_functor(12, {});
     InSequence in_order;
-    EXPECT_CALL(pushed, push(function_case{.head = pool->make_functor(10, {x, x}), .guard = {}, .body = {},
-                                           .var_count = 1}));
-    EXPECT_CALL(pushed, push(function_case{.head = pool->make_functor(11, {x}), .guard = {},
-                                           .body = {pool->make_functor(k_not_functor_id, {is_variable})},
-                                           .var_count = 1}));
-    visit("same(X, X).\nknown(T) => !?T.");
+    EXPECT_CALL(pushed, push(function_case{.head = pool->make_functor(10, {x, x}), .guard = {}, .steps = {},
+                                           .result = yes, .var_count = 1}));
+    EXPECT_CALL(pushed, push(function_case{.head = pool->make_functor(11, {x}),
+                                           .guard = {pool->make_functor(k_not_functor_id, {is_variable})},
+                                           .steps = {}, .result = yes, .var_count = 1}));
+    visit("same(X, X) -> yes.\nknown(T) | !?T -> yes.");
 }

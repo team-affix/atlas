@@ -2,10 +2,11 @@
 // identical_expr_checker, pattern_variable_binder and overlay bind map, over the bindings of a search.
 //
 // The contract checked here: a function only looks. It tells variables from functors under the search's bindings,
-// takes a functor of any name apart, commits to the first line whose guard holds, and never binds a variable of the
-// search.
+// takes a functor of any name apart, commits to the first line whose guard holds, gives back what that line's steps
+// computed, and never binds a variable of the search.
 
 #include <map>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -45,41 +46,49 @@ struct FunctionEvaluationIntegrationTest : public ::testing::Test {
 
     FunctionEvaluationIntegrationTest() {
         load(R"(
-            known(T) => !?T.
+            known(T) | !?T -> yes.
 
-            same(X, X).
+            same(X, X) -> yes.
 
-            ground(T) => T =.. [_ | Args], all_ground(Args).
-            all_ground([]).
-            all_ground([T | Ts]) => ground(T), all_ground(Ts).
+            ground(T) | T =.. [_ | Args] => R := all_ground(Args) -> R.
+            all_ground([]) -> yes.
+            all_ground([T | Ts]) | yes := ground(T) => R := all_ground(Ts) -> R.
 
-            occurs(X, X).
-            occurs(X, T) => T =.. [_ | Args], occurs_any(X, Args).
-            occurs_any(X, [T | _]) | occurs(X, T).
-            occurs_any(X, [_ | Ts]) => occurs_any(X, Ts).
+            occurs(X, X) -> yes.
+            occurs(X, T) | T =.. [_ | Args] => R := occurs_any(X, Args) -> R.
+            occurs_any(X, [T | _]) | yes := occurs(X, T) -> yes.
+            occurs_any(X, [_ | Ts]) => R := occurs_any(X, Ts) -> R.
 
-            apart(A, B) => A =.. [F | As], B =.. [G | Bs], functors_apart(F, As, G, Bs).
-            functors_apart(F, As, F, Bs) => any_apart(As, Bs).
-            functors_apart(_, _, _, _).
-            any_apart([A | _], [B | _]) | apart(A, B).
-            any_apart([_ | As], [_ | Bs]) => any_apart(As, Bs).
-            any_apart([], [_ | _]).
-            any_apart([_ | _], []).
+            apart(A, B) | A =.. [F | As], B =.. [G | Bs] => R := functors_apart(F, As, G, Bs) -> R.
+            functors_apart(F, As, F, Bs) => R := any_apart(As, Bs) -> R.
+            functors_apart(_, _, _, _) -> yes.
+            any_apart([A | _], [B | _]) | yes := apart(A, B) -> yes.
+            any_apart([_ | As], [_ | Bs]) => R := any_apart(As, Bs) -> R.
+            any_apart([], [_ | _]) -> yes.
+            any_apart([_ | _], []) -> yes.
 
-            less(zero, suc(_)).
-            less(suc(X), suc(Y)) => less(X, Y).
+            less(zero, suc(_)) -> yes.
+            less(suc(X), suc(Y)) => R := less(X, Y) -> R.
 
-            min(X, Y, M) | less(X, Y) => same(M, X).
-            min(X, Y, M) => same(M, Y).
+            min(X, Y) | yes := less(X, Y) -> X.
+            min(X, Y) -> Y.
 
-            is_suc(T) => T =.. [suc | _].
-            not_suc(T) => !(T =.. [suc | _]).
-            same_name(A, B) => A =.. [F | _], B =.. [F | _].
-            binary(T) => T =.. [_, _, _].
-            constant(T) => T =.. [_].
+            plus(zero, Y) -> Y.
+            plus(suc(X), Y) => R := plus(X, Y) -> suc(R).
 
-            first_known([T | _]) | known(T) => is_suc(T).
-            first_known([_ | Ts]) => first_known(Ts).
+            times(zero, _) -> zero.
+            times(suc(X), Y) => P := times(X, Y), R := plus(Y, P) -> R.
+
+            split([A, B]) -> pair(A, B).
+
+            is_suc(T) | T =.. [suc | _] -> yes.
+            not_suc(T) | !(T =.. [suc | _]) -> yes.
+            same_name(A, B) | A =.. [F | _], B =.. [F | _] -> yes.
+            binary(T) | T =.. [_, _, _] -> yes.
+            constant(T) | T =.. [_] -> yes.
+
+            first_known([T | _]) | yes := known(T) => R := is_suc(T) -> R.
+            first_known([_ | Ts]) => R := first_known(Ts) -> R.
         )");
     }
 
@@ -111,6 +120,16 @@ struct FunctionEvaluationIntegrationTest : public ::testing::Test {
         binding_log.record_binding(var_map.at(variable), {read(value), k_search_frame});
     }
 
+    // Takes a frame as a guide does once its goals matched: its variables 0 to 3 stand for the search's X, Y, Z and W.
+    uint32_t open_guide_frame() {
+        const uint32_t frame_offset = frames.bump(var_seq.peek());
+        std::vector<std::optional<framed_expr>> matched;
+        for (uint32_t index = 0; index < 4; ++index)
+            matched.push_back(framed_expr{pool.make_var(index), k_search_frame});
+        binder.bind_pattern_variables(frame_offset, matched);
+        return frame_offset;
+    }
+
     // Asks conditions about the search's exprs, then drops what asking bound and bumped, as a guide does.
     bool holds(const std::string& text) {
         antlr4::ANTLRInputStream stream(text);
@@ -121,7 +140,7 @@ struct FunctionEvaluationIntegrationTest : public ::testing::Test {
         EXPECT_EQ(parser.getNumberOfSyntaxErrors(), 0) << text;
         function_body_visitor bv{pool, pool, var_seq, var_map, functor_map, next_functor_id};
         const auto conditions = std::any_cast<std::vector<const expr*>>(bv.visitFunctionBody(ctx));
-        const bool held = evaluator.holds_all(conditions, k_search_frame);
+        const bool held = evaluator.holds_all(conditions, open_guide_frame());
         bind_map.clear_bindings();
         frames.reset();
         return held;
@@ -148,11 +167,11 @@ struct FunctionEvaluationIntegrationTest : public ::testing::Test {
 
 TEST_F(FunctionEvaluationIntegrationTest, AVariableIsToldFromAFunctorUnderTheSearchsBindings) {
     EXPECT_TRUE(holds("?X"));
-    EXPECT_FALSE(holds("known(X)"));
-    EXPECT_TRUE(holds("known(suc(X))"));
+    EXPECT_FALSE(holds("yes := known(X)"));
+    EXPECT_TRUE(holds("yes := known(suc(X))"));
     bind("X", "suc(Y)");
     EXPECT_FALSE(holds("?X"));
-    EXPECT_TRUE(holds("known(X)"));
+    EXPECT_TRUE(holds("yes := known(X)"));
     EXPECT_TRUE(holds("?Y"));
 }
 
@@ -160,99 +179,130 @@ TEST_F(FunctionEvaluationIntegrationTest, AChainOfBoundVariablesIsFollowedToItsE
     bind("Y", "X");
     bind("Z", "Y");
     EXPECT_TRUE(holds("?Z"));
-    EXPECT_TRUE(holds("same(Z, X)"));
+    EXPECT_TRUE(holds("yes := same(Z, X)"));
     bind("X", "zero");
-    EXPECT_TRUE(holds("known(Z)"));
-    EXPECT_TRUE(holds("same(Z, zero)"));
+    EXPECT_TRUE(holds("yes := known(Z)"));
+    EXPECT_TRUE(holds("yes := same(Z, zero)"));
 }
 
 TEST_F(FunctionEvaluationIntegrationTest, ARepeatedVariableAsksWhetherTwoExprsAreTheSameNow) {
-    EXPECT_TRUE(holds("same(X, X)"));
-    EXPECT_FALSE(holds("same(X, Y)"));
-    EXPECT_TRUE(holds("!same(X, Y)"));
-    EXPECT_TRUE(holds("same(f(X, g(Y)), f(X, g(Y)))"));
-    EXPECT_FALSE(holds("same(f(X, g(Y)), f(X, g(Z)))"));
+    EXPECT_TRUE(holds("yes := same(X, X)"));
+    EXPECT_FALSE(holds("yes := same(X, Y)"));
+    EXPECT_TRUE(holds("!(yes := same(X, Y))"));
+    EXPECT_TRUE(holds("yes := same(f(X, g(Y)), f(X, g(Y)))"));
+    EXPECT_FALSE(holds("yes := same(f(X, g(Y)), f(X, g(Z)))"));
     bind("Z", "Y");
-    EXPECT_TRUE(holds("same(f(X, g(Y)), f(X, g(Z)))"));
+    EXPECT_TRUE(holds("yes := same(f(X, g(Y)), f(X, g(Z)))"));
 }
 
 TEST_F(FunctionEvaluationIntegrationTest, AFunctorOfAnyNameAndSizeIsTakenApart) {
-    EXPECT_TRUE(holds("ground(zero)"));
-    EXPECT_TRUE(holds("ground(f(a, g(b, c), [d, e]))"));
-    EXPECT_FALSE(holds("ground(X)"));
-    EXPECT_FALSE(holds("ground(f(a, g(b, X)))"));
-    EXPECT_FALSE(holds("ground([a, b | X])"));
+    EXPECT_TRUE(holds("yes := ground(zero)"));
+    EXPECT_TRUE(holds("yes := ground(f(a, g(b, c), [d, e]))"));
+    EXPECT_FALSE(holds("yes := ground(X)"));
+    EXPECT_FALSE(holds("yes := ground(f(a, g(b, X)))"));
+    EXPECT_FALSE(holds("yes := ground([a, b | X])"));
     bind("X", "[c]");
-    EXPECT_TRUE(holds("ground([a, b | X])"));
-    EXPECT_TRUE(holds("ground(f(a, g(b, X)))"));
+    EXPECT_TRUE(holds("yes := ground([a, b | X])"));
+    EXPECT_TRUE(holds("yes := ground(f(a, g(b, X)))"));
 }
 
 TEST_F(FunctionEvaluationIntegrationTest, AGuardThatFailsLeavesTheCallToTheNextLine) {
-    EXPECT_TRUE(holds("occurs(X, X)"));
-    EXPECT_TRUE(holds("occurs(X, f(a, g(X)))"));
-    EXPECT_TRUE(holds("occurs(X, f(g(X), a))"));
-    EXPECT_FALSE(holds("occurs(X, f(a, g(Y)))"));
-    EXPECT_FALSE(holds("occurs(X, a)"));
-    EXPECT_FALSE(holds("occurs(X, Y)"));
-    EXPECT_TRUE(holds("occurs(g(X), f(a, g(X)))"));
+    EXPECT_TRUE(holds("yes := occurs(X, X)"));
+    EXPECT_TRUE(holds("yes := occurs(X, f(a, g(X)))"));
+    EXPECT_TRUE(holds("yes := occurs(X, f(g(X), a))"));
+    EXPECT_FALSE(holds("yes := occurs(X, f(a, g(Y)))"));
+    EXPECT_FALSE(holds("yes := occurs(X, a)"));
+    EXPECT_FALSE(holds("yes := occurs(X, Y)"));
+    EXPECT_TRUE(holds("yes := occurs(g(X), f(a, g(X)))"));
     bind("Y", "h(X)");
-    EXPECT_TRUE(holds("occurs(X, f(a, g(Y)))"));
+    EXPECT_TRUE(holds("yes := occurs(X, f(a, g(Y)))"));
 }
 
-TEST_F(FunctionEvaluationIntegrationTest, AGuardThatHoldsDecidesTheCallEvenIfTheBodyFails) {
-    EXPECT_TRUE(holds("first_known([X, Y, suc(zero), zero])"));
-    EXPECT_FALSE(holds("first_known([X, zero, suc(zero)])")) << "zero is the first known one, and it is no suc";
-    EXPECT_FALSE(holds("first_known([X, Y])"));
-    EXPECT_TRUE(holds("min(suc(zero), suc(suc(zero)), suc(zero))"));
-    EXPECT_TRUE(holds("min(suc(suc(zero)), suc(zero), suc(zero))"));
-    EXPECT_FALSE(holds("min(suc(zero), suc(suc(zero)), suc(suc(zero)))"));
+TEST_F(FunctionEvaluationIntegrationTest, AGuardThatHoldsDecidesTheCallEvenIfAStepFails) {
+    EXPECT_TRUE(holds("yes := first_known([X, Y, suc(zero), zero])"));
+    EXPECT_FALSE(holds("yes := first_known([X, zero, suc(zero)])")) << "zero is the first known one, and it is no suc";
+    EXPECT_FALSE(holds("yes := first_known([X, Y])"));
+}
+
+TEST_F(FunctionEvaluationIntegrationTest, ACallGivesTheResultOfTheLineThatDecidedIt) {
+    EXPECT_TRUE(holds("suc(zero) := min(suc(zero), suc(suc(zero)))"));
+    EXPECT_TRUE(holds("suc(zero) := min(suc(suc(zero)), suc(zero))"));
+    EXPECT_FALSE(holds("suc(suc(zero)) := min(suc(zero), suc(suc(zero)))"));
+    EXPECT_TRUE(holds("M := min(suc(zero), zero), yes := same(M, zero)"));
+}
+
+TEST_F(FunctionEvaluationIntegrationTest, StepsComputeWithTheResultsOfOtherCalls) {
+    EXPECT_TRUE(holds("suc(suc(suc(zero))) := plus(suc(zero), suc(suc(zero)))"));
+    EXPECT_FALSE(holds("suc(suc(zero)) := plus(suc(zero), suc(suc(zero)))"));
+    EXPECT_TRUE(holds("Six := times(suc(suc(zero)), suc(suc(suc(zero)))), "
+                      "yes := same(Six, suc(suc(suc(suc(suc(suc(zero)))))))"));
+    EXPECT_TRUE(holds("A := times(suc(suc(zero)), suc(suc(suc(zero)))), "
+                      "B := times(suc(suc(suc(zero))), suc(suc(zero))), yes := same(A, B)"));
+    EXPECT_TRUE(holds("P := plus(suc(zero), zero), Q := plus(P, P), yes := less(P, Q)"));
+}
+
+TEST_F(FunctionEvaluationIntegrationTest, AResultIsBuiltOverTheSearchsExprsWithoutBindingThem) {
+    EXPECT_TRUE(holds("suc(R) := plus(suc(zero), X), yes := same(R, X)"));
+    bind("X", "suc(Y)");
+    EXPECT_TRUE(holds("suc(suc(R)) := plus(suc(zero), X), yes := same(R, Y)"));
+    EXPECT_TRUE(holds("?Y"));
+}
+
+TEST_F(FunctionEvaluationIntegrationTest, APatternTakesAResultApartAndComparesWhatAlreadyHasAValue) {
+    EXPECT_TRUE(holds("pair(A, B) := split([zero, suc(zero)]), yes := less(A, B)"));
+    EXPECT_FALSE(holds("triple(A, B) := split([zero, suc(zero)])"));
+    EXPECT_TRUE(holds("pair(A, A) := split([X, X])"));
+    EXPECT_FALSE(holds("pair(A, A) := split([X, Y])"));
+    EXPECT_TRUE(holds("A := plus(zero, X), pair(A, _) := split([X, Y])"));
+    EXPECT_FALSE(holds("A := plus(zero, Y), pair(A, _) := split([X, Y])"));
+    EXPECT_FALSE(holds("pair(A, B) := split([zero])")) << "no line of split matches, so it gives nothing";
 }
 
 TEST_F(FunctionEvaluationIntegrationTest, AMatchNeverBindsAVariableOfTheSearch) {
-    EXPECT_FALSE(holds("less(X, suc(zero))")) << "a rule would answer X = zero; a function only looks";
-    EXPECT_TRUE(holds("!less(X, suc(zero))"));
-    EXPECT_TRUE(holds("less(zero, suc(X))"));
-    EXPECT_TRUE(holds("less(suc(zero), suc(suc(X)))"));
-    EXPECT_FALSE(holds("less(suc(zero), suc(X))"));
+    EXPECT_FALSE(holds("yes := less(X, suc(zero))")) << "a rule would answer X = zero; a function only looks";
+    EXPECT_TRUE(holds("!(yes := less(X, suc(zero)))"));
+    EXPECT_TRUE(holds("yes := less(zero, suc(X))"));
+    EXPECT_TRUE(holds("yes := less(suc(zero), suc(suc(X)))"));
+    EXPECT_FALSE(holds("yes := less(suc(zero), suc(X))"));
     EXPECT_TRUE(holds("?X")) << "X is still unbound after all of that";
     EXPECT_EQ(binding_log.find(var_map.at("X")), nullptr);
 }
 
 TEST_F(FunctionEvaluationIntegrationTest, ADecompositionComparesWhatAlreadyHasAValueAndBindsTheRest) {
-    EXPECT_TRUE(holds("is_suc(suc(X))"));
-    EXPECT_FALSE(holds("is_suc(zero)"));
-    EXPECT_FALSE(holds("is_suc(X)"));
-    EXPECT_FALSE(holds("not_suc(suc(X))"));
-    EXPECT_TRUE(holds("not_suc(zero)"));
-    EXPECT_TRUE(holds("not_suc(X)"));
-    EXPECT_TRUE(holds("same_name(f(a), f(b, c))"));
-    EXPECT_FALSE(holds("same_name(f(a), g(a))"));
-    EXPECT_FALSE(holds("same_name(f(a), X)"));
-    EXPECT_TRUE(holds("binary(f(X, Y))"));
-    EXPECT_FALSE(holds("binary(f(X))"));
-    EXPECT_FALSE(holds("binary(f(X, Y, Z))"));
-    EXPECT_TRUE(holds("constant(zero)"));
-    EXPECT_TRUE(holds("constant([])"));
-    EXPECT_FALSE(holds("constant(suc(zero))"));
+    EXPECT_TRUE(holds("yes := is_suc(suc(X))"));
+    EXPECT_FALSE(holds("yes := is_suc(zero)"));
+    EXPECT_FALSE(holds("yes := is_suc(X)"));
+    EXPECT_FALSE(holds("yes := not_suc(suc(X))"));
+    EXPECT_TRUE(holds("yes := not_suc(zero)"));
+    EXPECT_TRUE(holds("yes := not_suc(X)"));
+    EXPECT_TRUE(holds("yes := same_name(f(a), f(b, c))"));
+    EXPECT_FALSE(holds("yes := same_name(f(a), g(a))"));
+    EXPECT_FALSE(holds("yes := same_name(f(a), X)"));
+    EXPECT_TRUE(holds("yes := binary(f(X, Y))"));
+    EXPECT_FALSE(holds("yes := binary(f(X))"));
+    EXPECT_FALSE(holds("yes := binary(f(X, Y, Z))"));
+    EXPECT_TRUE(holds("yes := constant(zero)"));
+    EXPECT_TRUE(holds("yes := constant([])"));
+    EXPECT_FALSE(holds("yes := constant(suc(zero))"));
     bind("X", "suc(Y)");
-    EXPECT_TRUE(holds("is_suc(X)"));
-    EXPECT_TRUE(holds("same_name(X, suc(zero))"));
+    EXPECT_TRUE(holds("yes := is_suc(X)"));
+    EXPECT_TRUE(holds("yes := same_name(X, suc(zero))"));
 }
 
-TEST_F(FunctionEvaluationIntegrationTest, ACallOfAFunctionNobodyWroteDoesNotHold) {
-    EXPECT_FALSE(holds("nobody_wrote_this(X)"));
-    EXPECT_TRUE(holds("!nobody_wrote_this(X)"));
-    EXPECT_FALSE(holds("same(X)")) << "same takes two arguments";
+TEST_F(FunctionEvaluationIntegrationTest, ACallOfAFunctionNobodyWroteGivesNothing) {
+    EXPECT_FALSE(holds("yes := nobody_wrote_this(X)"));
+    EXPECT_TRUE(holds("!(yes := nobody_wrote_this(X))"));
+    EXPECT_FALSE(holds("yes := same(X)")) << "same takes two arguments";
 }
 
 TEST_F(FunctionEvaluationIntegrationTest, ExprsThatAreApartNeverUnify) {
-    EXPECT_FALSE(holds("apart(X, zero)"));
-    EXPECT_FALSE(holds("apart(suc(X), suc(Y))"));
-    EXPECT_FALSE(holds("apart(f(X), f(X))"));
-    EXPECT_TRUE(holds("apart(suc(X), zero)"));
-    EXPECT_TRUE(holds("apart(f(a), f(a, b))"));
-    EXPECT_TRUE(holds("apart(f(X, a), f(Y, b))"));
-    EXPECT_FALSE(holds("apart(X, suc(X))")) << "these never unify either, but apart does not look that far";
+    EXPECT_FALSE(holds("yes := apart(X, zero)"));
+    EXPECT_FALSE(holds("yes := apart(suc(X), suc(Y))"));
+    EXPECT_FALSE(holds("yes := apart(f(X), f(X))"));
+    EXPECT_TRUE(holds("yes := apart(suc(X), zero)"));
+    EXPECT_TRUE(holds("yes := apart(f(a), f(a, b))"));
+    EXPECT_TRUE(holds("yes := apart(f(X, a), f(Y, b))"));
+    EXPECT_FALSE(holds("yes := apart(X, suc(X))")) << "these never unify either, but apart does not look that far";
 
     // Random exprs: whenever apart holds, the real unifier must fail, and same holds exactly for one and the same expr.
     const std::vector<const expr*> leaves{read("X"), read("Y"), read("Z"), read("a"), read("b")};
@@ -261,6 +311,7 @@ TEST_F(FunctionEvaluationIntegrationTest, ExprsThatAreApartNeverUnify) {
     const uint32_t binary = functor_map.at("f");
     const uint32_t apart = functor_map.at("apart");
     const uint32_t same = functor_map.at("same");
+    const expr* yes = read("yes");
     std::mt19937 random(1);
     std::vector<const expr*> made = leaves;
     for (size_t i = 0; i < 300; ++i) {
@@ -273,9 +324,12 @@ TEST_F(FunctionEvaluationIntegrationTest, ExprsThatAreApartNeverUnify) {
     for (size_t i = 0; i < 3000; ++i) {
         const expr* left = made[random() % made.size()];
         const expr* right = made[random() % made.size()];
-        const bool held_same = evaluator.holds(pool.make_functor(same, {left, right}), k_search_frame);
+        const expr* asked_same = pool.make_functor(k_call_functor_id, {yes, pool.make_functor(same, {left, right})});
+        const expr* asked_apart = pool.make_functor(k_call_functor_id, {yes, pool.make_functor(apart, {left, right})});
+        const uint32_t frame_offset = open_guide_frame();
+        const bool held_same = evaluator.holds(asked_same, frame_offset);
         EXPECT_EQ(held_same, left == right);
-        const bool held_apart = evaluator.holds(pool.make_functor(apart, {left, right}), k_search_frame);
+        const bool held_apart = evaluator.holds(asked_apart, frame_offset);
         bind_map.clear_bindings();
         frames.reset();
         same_count += held_same ? 1 : 0;

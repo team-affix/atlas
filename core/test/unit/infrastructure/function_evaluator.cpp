@@ -61,6 +61,12 @@ struct FunctionEvaluatorTest : public ::testing::Test {
             .WillByDefault(DoAll(SetArgReferee<2>(matched), Return(true)));
     }
 
+    // The pattern of the call matches what the call gave, and is bound to it.
+    void match_result(framed_expr given) {
+        ON_CALL(patterns, try_match(&other_variable, given, _))
+            .WillByDefault(DoAll(SetArgReferee<2>(matched_t{std::nullopt, given}), Return(true)));
+    }
+
     expr variable{expr::var{0}};
     expr other_variable{expr::var{1}};
     expr atom{expr::functor{9, {}}};
@@ -69,6 +75,10 @@ struct FunctionEvaluatorTest : public ::testing::Test {
     expr solver_functor{expr::functor{12, {&argument_a, &argument_b}}};
     expr call{expr::functor{k_called, {&variable}}};
     expr unknown_call{expr::functor{21, {&variable}}};
+    expr result{expr::functor{13, {&variable}}};
+    expr other_result{expr::functor{14, {}}};
+    expr result_is_bound{expr::functor{k_call_functor_id, {&other_variable, &call}}};
+    expr unknown_result_is_bound{expr::functor{k_call_functor_id, {&other_variable, &unknown_call}}};
     expr is_variable{expr::functor{k_is_variable_functor_id, {&variable}}};
     expr is_not_variable{expr::functor{k_not_functor_id, {&is_variable}}};
     expr list{expr::functor{k_cons_functor_id, {&variable, &other_variable}}};
@@ -112,56 +122,94 @@ TEST_F(FunctionEvaluatorTest, ANegationHoldsWhenWhatItNegatesDoesNot) {
     EXPECT_TRUE(evaluator.holds(&is_not_variable, k_caller_frame));
 }
 
-TEST_F(FunctionEvaluatorTest, ACallOfAFunctionWithoutCasesDoesNotHold) {
-    EXPECT_FALSE(evaluator.holds(&unknown_call, k_caller_frame));
+TEST_F(FunctionEvaluatorTest, ACallOfAFunctionWithoutCasesGivesNothing) {
+    EXPECT_CALL(binder, bind_pattern_variables(_, _)).Times(0);
+    EXPECT_FALSE(evaluator.holds(&unknown_result_is_bound, k_caller_frame));
 }
 
-TEST_F(FunctionEvaluatorTest, ACallNoHeadMatchesDoesNotHold) {
-    cases = {{.head = &first_head, .guard = {}, .body = {}, .var_count = 0}};
+TEST_F(FunctionEvaluatorTest, ACallNoHeadMatchesGivesNothing) {
+    cases = {{.head = &first_head, .guard = {}, .steps = {}, .result = &result, .var_count = 0}};
     EXPECT_CALL(frames, bump(_)).Times(0);
-    EXPECT_FALSE(evaluator.holds(&call, k_caller_frame));
+    EXPECT_FALSE(evaluator.holds(&result_is_bound, k_caller_frame));
 }
 
-TEST_F(FunctionEvaluatorTest, ACaseWithoutGuardOrBodyHoldsOnceItsHeadMatches) {
-    cases = {{.head = &first_head, .guard = {}, .body = {}, .var_count = 0}};
-    match_head(&first_head, {});
-    EXPECT_TRUE(evaluator.holds(&call, k_caller_frame));
+TEST_F(FunctionEvaluatorTest, ACallGivesTheResultOfTheCaseItsHeadMatchesInThatCasesFrame) {
+    cases = {{.head = &second_head, .guard = {}, .steps = {}, .result = &result, .var_count = 1}};
+    match_head(&second_head, matched);
+    ON_CALL(frames, bump(1)).WillByDefault(Return(k_first_frame));
+    const framed_expr given{&result, k_first_frame};
+    match_result(given);
+    EXPECT_CALL(binder, bind_pattern_variables(k_first_frame, Eq(matched)));
+    EXPECT_CALL(binder, bind_pattern_variables(k_caller_frame, Eq(matched_t{std::nullopt, given})));
+    EXPECT_TRUE(evaluator.holds(&result_is_bound, k_caller_frame));
+}
+
+TEST_F(FunctionEvaluatorTest, ACallWhoseResultThePatternDoesNotMatchDoesNotHold) {
+    cases = {{.head = &second_head, .guard = {}, .steps = {}, .result = &result, .var_count = 1}};
+    match_head(&second_head, matched);
+    ON_CALL(frames, bump(1)).WillByDefault(Return(k_first_frame));
+    EXPECT_CALL(binder, bind_pattern_variables(k_first_frame, _));
+    EXPECT_CALL(binder, bind_pattern_variables(k_caller_frame, _)).Times(0);
+    EXPECT_FALSE(evaluator.holds(&result_is_bound, k_caller_frame));
+}
+
+// The pattern's variable has a value, so it stands for itself in the match and is not bound again.
+TEST_F(FunctionEvaluatorTest, APatternVariableThatHasAValueIsComparedWithTheResult) {
+    cases = {{.head = &second_head, .guard = {}, .steps = {}, .result = &result, .var_count = 1}};
+    ON_CALL(frames, bump(1)).WillByDefault(Return(k_first_frame));
+    const framed_expr pattern_variable{&other_variable, k_caller_frame};
+    EXPECT_CALL(patterns, try_match(&second_head, framed_expr{&call, k_caller_frame}, _))
+        .WillOnce(DoAll(SetArgReferee<2>(matched), Return(true)));
+    ON_CALL(bindings, whnf(pattern_variable)).WillByDefault(Return(bound_to));
+    const matched_t before{std::nullopt, pattern_variable};
+    EXPECT_CALL(patterns, try_match(&other_variable, framed_expr{&result, k_first_frame}, Eq(before)))
+        .WillOnce(Return(true));
+    EXPECT_CALL(binder, bind_pattern_variables(k_first_frame, _));
+    EXPECT_CALL(binder, bind_pattern_variables(k_caller_frame, Eq(matched_t{std::nullopt, std::nullopt})));
+    EXPECT_TRUE(evaluator.holds(&result_is_bound, k_caller_frame));
 }
 
 TEST_F(FunctionEvaluatorTest, AMatchedCaseGetsAFrameWhereItsVariablesAreBoundBeforeItsGuardIsEvaluated) {
-    cases = {{.head = &second_head, .guard = {&is_variable}, .body = {}, .var_count = 1}};
+    cases = {{.head = &second_head, .guard = {&is_variable}, .steps = {}, .result = &result, .var_count = 1}};
     match_head(&second_head, matched);
     InSequence in_order;
     EXPECT_CALL(frames, bump(1)).WillOnce(Return(k_first_frame));
     EXPECT_CALL(binder, bind_pattern_variables(k_first_frame, Eq(matched)));
     EXPECT_CALL(bindings, whnf(framed_expr{&variable, k_first_frame}));
-    EXPECT_TRUE(evaluator.holds(&call, k_caller_frame));
+    EXPECT_CALL(bindings, whnf(framed_expr{&other_variable, k_caller_frame}));
+    evaluator.holds(&result_is_bound, k_caller_frame);
 }
 
 TEST_F(FunctionEvaluatorTest, ACaseWhoseGuardFailsLeavesTheCallToTheNextCase) {
-    cases = {{.head = &first_head, .guard = {&is_not_variable}, .body = {}, .var_count = 1},
-             {.head = &second_head, .guard = {}, .body = {}, .var_count = 1}};
+    cases = {{.head = &first_head, .guard = {&is_not_variable}, .steps = {}, .result = &result, .var_count = 1},
+             {.head = &second_head, .guard = {}, .steps = {}, .result = &other_result, .var_count = 1}};
     match_head(&first_head, matched);
     match_head(&second_head, matched);
+    match_result({&other_result, k_second_frame});
     EXPECT_CALL(frames, bump(1)).WillOnce(Return(k_first_frame)).WillOnce(Return(k_second_frame));
-    EXPECT_TRUE(evaluator.holds(&call, k_caller_frame));
+    EXPECT_TRUE(evaluator.holds(&result_is_bound, k_caller_frame));
 }
 
-TEST_F(FunctionEvaluatorTest, ACaseWhoseGuardHoldsDecidesTheCallEvenIfItsBodyFails) {
-    cases = {{.head = &first_head, .guard = {&is_variable}, .body = {&is_not_variable}, .var_count = 1},
-             {.head = &second_head, .guard = {}, .body = {}, .var_count = 1}};
+TEST_F(FunctionEvaluatorTest, ACaseWhoseGuardHoldsDecidesTheCallEvenIfAStepFails) {
+    cases = {{.head = &first_head, .guard = {&is_variable}, .steps = {&is_not_variable}, .result = &result,
+              .var_count = 1},
+             {.head = &second_head, .guard = {}, .steps = {}, .result = &other_result, .var_count = 1}};
     match_head(&first_head, matched);
     match_head(&second_head, matched);
+    match_result({&result, k_first_frame});
+    match_result({&other_result, k_second_frame});
     EXPECT_CALL(frames, bump(1)).WillOnce(Return(k_first_frame));
-    EXPECT_FALSE(evaluator.holds(&call, k_caller_frame));
+    EXPECT_FALSE(evaluator.holds(&result_is_bound, k_caller_frame));
 }
 
-TEST_F(FunctionEvaluatorTest, ABodyIsEvaluatedInItsCasesFrame) {
-    cases = {{.head = &second_head, .guard = {}, .body = {&is_variable}, .var_count = 1}};
+TEST_F(FunctionEvaluatorTest, StepsAreEvaluatedInTheirCasesFrame) {
+    cases = {{.head = &second_head, .guard = {}, .steps = {&is_variable}, .result = &result, .var_count = 1}};
     match_head(&second_head, matched);
+    match_result({&result, k_first_frame});
     ON_CALL(frames, bump(1)).WillByDefault(Return(k_first_frame));
+    EXPECT_TRUE(evaluator.holds(&result_is_bound, k_caller_frame));
     ON_CALL(bindings, whnf(framed_expr{&variable, k_first_frame})).WillByDefault(Return(bound_to));
-    EXPECT_FALSE(evaluator.holds(&call, k_caller_frame));
+    EXPECT_FALSE(evaluator.holds(&result_is_bound, k_caller_frame));
 }
 
 TEST_F(FunctionEvaluatorTest, AllHoldOnlyIfEachDoes) {
