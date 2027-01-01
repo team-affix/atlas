@@ -1724,8 +1724,6 @@ TEST_P(RuntimeParamTest, EnumeratesAddPairsSummingExactlyTen) {
 TEST_P(RuntimeParamTest, EnumeratesMulPairsProductEight) {
     if (GetParam() == runtime_kind::dbuct_pns_curium_tabled)
         GTEST_SKIP() << "tables a relation with endless answers, which the query would have to search through";
-    if (GetParam() == runtime_kind::dbuct_pns_berkelium_guided)
-        GTEST_SKIP() << "guides made from the rules can make this search take from three seconds to over fifty";
 
     static constexpr size_t kInitialVarCount = 2;
     static constexpr size_t kPeanoBudget = 256;
