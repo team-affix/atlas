@@ -1,0 +1,2 @@
+known(T) => !?T.
+less(X, X).

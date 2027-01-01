@@ -12,6 +12,8 @@
 #include "infrastructure/dbuct_horizon_fc_command_handler.hpp"
 #include "infrastructure/dbuct_quell_command_handler.hpp"
 #include "infrastructure/dbuct_quell_fc_command_handler.hpp"
+#include "infrastructure/dbuct_pns_berkelium_command_handler.hpp"
+#include "infrastructure/dbuct_pns_curium_command_handler.hpp"
 #include "infrastructure/dbuct_pns_gallium_command_handler.hpp"
 #include "infrastructure/dbuct_pns_uranium_command_handler.hpp"
 #include "infrastructure/dbuct_pns_plutonium_command_handler.hpp"
@@ -643,6 +645,70 @@ int main(int argc, char** argv) {
         size_t budget                 = 1000;
         uint32_t seed                 = 0;
         std::optional<double> exploration_constant;
+        double grant_k = dbuct_pns_berkelium_runtime::k_default_grant_k;
+        pns_goal_chooser_weights goal_chooser_weights = dbuct_pns_berkelium_runtime::k_default_goal_chooser_weights;
+        std::vector<std::string> guide_paths;
+        std::vector<std::string> function_paths;
+        size_t sim_progress_interval  = 1000;
+    } dbuct_pns_berkelium_opts;
+
+    auto* dbuct_pns_berkelium_sub = app.add_subcommand(
+        "dbuct-pns-berkelium",
+        "Run Berkelium: Gallium's search with guide files and a weighted choice of which goal to take next");
+    dbuct_pns_berkelium_sub->add_option("file", dbuct_pns_berkelium_opts.file, "CHC input file")->required();
+    dbuct_pns_berkelium_sub->add_option("-g,--goal", dbuct_pns_berkelium_opts.goals_str, "Goal body string, e.g. \"p(X), q(X)\"")->required();
+    dbuct_pns_berkelium_sub->add_option("--budget", dbuct_pns_berkelium_opts.budget,
+                          "New path nodes one episode may make before it stops as exhausted");
+    dbuct_pns_berkelium_sub->add_option("--seed", dbuct_pns_berkelium_opts.seed, "RNG seed");
+    dbuct_pns_berkelium_sub->add_option("--exploration-constant", dbuct_pns_berkelium_opts.exploration_constant,
+                          "MCTS exploration constant (default: the budget)");
+    dbuct_pns_berkelium_sub->add_option("--grant-k", dbuct_pns_berkelium_opts.grant_k,
+                          "DBUCT visit-proportional grant k (grant = 1 + k * visits; larger camps longer)");
+    dbuct_pns_berkelium_sub->add_option("--unit-goal-weight", dbuct_pns_berkelium_opts.goal_chooser_weights.unit,
+                          "How often the next goal is the oldest pending unit goal, in proportion to the other "
+                          "goal weights; 0 leaves it as a last resort")
+        ->check(CLI::NonNegativeNumber);
+    dbuct_pns_berkelium_sub->add_option("--guided-goal-weight", dbuct_pns_berkelium_opts.goal_chooser_weights.guided,
+                          "How often the next goal is the guides' goal, in proportion to the other "
+                          "goal weights; 0 leaves it as a last resort")
+        ->check(CLI::NonNegativeNumber);
+    dbuct_pns_berkelium_sub->add_option("--heuristic-goal-weight",
+                          dbuct_pns_berkelium_opts.goal_chooser_weights.heuristic,
+                          "How often the next goal is the heuristic's goal, in proportion to the other "
+                          "goal weights; 0 leaves it as a last resort")
+        ->check(CLI::NonNegativeNumber);
+    dbuct_pns_berkelium_sub->add_option("--random-goal-weight", dbuct_pns_berkelium_opts.goal_chooser_weights.random,
+                          "How often the next goal is any goal at random, in proportion to the other "
+                          "goal weights; 0 leaves it as a last resort")
+        ->check(CLI::NonNegativeNumber);
+    dbuct_pns_berkelium_sub->add_option("--guide", dbuct_pns_berkelium_opts.guide_paths,
+                          "Guide file to use; repeat it for more, asked in the order given (default: none)")
+        ->allow_extra_args(false);
+    dbuct_pns_berkelium_sub->add_option("--functions", dbuct_pns_berkelium_opts.function_paths,
+                          "Function file the guides' guards call; repeat it for more (default: none)")
+        ->allow_extra_args(false);
+    dbuct_pns_berkelium_sub->add_option("--sim-progress-interval", dbuct_pns_berkelium_opts.sim_progress_interval,
+                          "Print sim progress every N sims (0 disables)");
+    dbuct_pns_berkelium_sub->callback([&]() {
+        dbuct_pns_berkelium_command_handler h(dbuct_pns_berkelium_opts.file, dbuct_pns_berkelium_opts.goals_str,
+                                              dbuct_pns_berkelium_opts.budget, dbuct_pns_berkelium_opts.seed,
+                                              dbuct_pns_berkelium_opts.exploration_constant.has_value()
+                                                  ? dbuct_pns_berkelium_opts.exploration_constant.value()
+                                                  : static_cast<double>(dbuct_pns_berkelium_opts.budget),
+                                              dbuct_pns_berkelium_opts.grant_k,
+                                              dbuct_pns_berkelium_opts.goal_chooser_weights,
+                                              dbuct_pns_berkelium_opts.guide_paths,
+                                              dbuct_pns_berkelium_opts.function_paths,
+                                              dbuct_pns_berkelium_opts.sim_progress_interval);
+        h();
+    });
+
+    struct {
+        std::string file;
+        std::string goals_str;
+        size_t budget                 = 1000;
+        uint32_t seed                 = 0;
+        std::optional<double> exploration_constant;
         double grant_k = dbuct_pns_gallium_runtime::k_default_grant_k;
         size_t sim_progress_interval  = 1000;
     } dbuct_pns_gallium_opts;
@@ -750,6 +816,49 @@ int main(int argc, char** argv) {
                                               dbuct_pns_plutonium_opts.memory_budget_mb << 20,
                                               dbuct_pns_plutonium_opts.cache_dir,
                                               dbuct_pns_plutonium_opts.sim_progress_interval);
+        h();
+    });
+
+    struct {
+        std::string file;
+        std::string goals_str;
+        size_t budget                 = 1000;
+        uint32_t seed                 = 0;
+        std::optional<double> exploration_constant;
+        double grant_k = dbuct_pns_curium_runtime::k_default_grant_k;
+        std::vector<std::string> tabled_names;
+        bool table_all                = false;
+        size_t sim_progress_interval  = 1000;
+    } dbuct_pns_curium_opts;
+
+    auto* dbuct_pns_curium_sub = app.add_subcommand(
+        "dbuct-pns-curium",
+        "Run Curium: Gallium's search with tabling. Every goal that makes the same call to a tabled predicate shares one "
+        "table of answers, so recursion through it ends when its answers do");
+    dbuct_pns_curium_sub->add_option("file", dbuct_pns_curium_opts.file, "CHC input file")->required();
+    dbuct_pns_curium_sub->add_option("-g,--goal", dbuct_pns_curium_opts.goals_str, "Goal body string, e.g. \"p(X), q(X)\"")->required();
+    dbuct_pns_curium_sub->add_option("--budget", dbuct_pns_curium_opts.budget,
+                          "New path nodes one episode may make before it stops as exhausted");
+    dbuct_pns_curium_sub->add_option("--seed", dbuct_pns_curium_opts.seed, "RNG seed");
+    dbuct_pns_curium_sub->add_option("--exploration-constant", dbuct_pns_curium_opts.exploration_constant,
+                          "MCTS exploration constant (default: the budget)");
+    dbuct_pns_curium_sub->add_option("--grant-k", dbuct_pns_curium_opts.grant_k,
+                          "DBUCT visit-proportional grant k (grant = 1 + k * visits; larger camps longer)");
+    dbuct_pns_curium_sub->add_option("--table", dbuct_pns_curium_opts.tabled_names,
+                          "Predicate to table, by name (repeatable)")->allow_extra_args(false);
+    dbuct_pns_curium_sub->add_flag("--table-all", dbuct_pns_curium_opts.table_all, "Table every predicate");
+    dbuct_pns_curium_sub->add_option("--sim-progress-interval", dbuct_pns_curium_opts.sim_progress_interval,
+                          "Print sim progress every N sims (0 disables)");
+    dbuct_pns_curium_sub->callback([&]() {
+        dbuct_pns_curium_command_handler h(dbuct_pns_curium_opts.file, dbuct_pns_curium_opts.goals_str,
+                                           dbuct_pns_curium_opts.budget, dbuct_pns_curium_opts.seed,
+                                           dbuct_pns_curium_opts.exploration_constant.has_value()
+                                               ? dbuct_pns_curium_opts.exploration_constant.value()
+                                               : static_cast<double>(dbuct_pns_curium_opts.budget),
+                                           dbuct_pns_curium_opts.grant_k,
+                                           dbuct_pns_curium_opts.tabled_names,
+                                           dbuct_pns_curium_opts.table_all,
+                                           dbuct_pns_curium_opts.sim_progress_interval);
         h();
     });
 

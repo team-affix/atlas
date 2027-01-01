@@ -580,7 +580,7 @@ $(ANTLR4_JAR):
 	mkdir -p tools
 	curl -fsSL -o $@ $(ANTLR4_URL)
 
-parser/generated: $(ANTLR4_JAR)
+parser/generated: $(ANTLR4_JAR) parser/grammar/CHC.g4
 	mkdir -p parser/generated
 	cd parser/grammar && java -jar ../../$(ANTLR4_JAR) -Dlanguage=Cpp -visitor -no-listener \
 	    -o ../../parser/generated/ CHC.g4

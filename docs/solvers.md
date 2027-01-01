@@ -71,6 +71,25 @@ file under `--cache-dir` (default `/var/tmp`, unlinked once made). While the pro
 episode. Same options, reward and progress lines as Uranium. See
 [prefix-nogood-solvers.md](prefix-nogood-solvers.md#paging-plutonium).
 
+## dbuct-pns-curium
+
+Gallium's search with tabling. `--table NAME` (repeatable) tables a predicate and `--table-all` tables every one; with
+neither, nothing is tabled. Goals that make the same call to a tabled predicate share one table of answers, so recursion
+through it ends once its answers run out, and a repeated subproblem is solved once. A relation with endless answers is
+better left untabled: its table never completes, so a query that reads it is never refuted. Same other options as
+Gallium. See [prefix-nogood-solvers.md](prefix-nogood-solvers.md#tabling-curium).
+
+**Reward:** Gallium's, except that a solution of a table's task earns `-(answers the table holds)`.
+
+## dbuct-pns-berkelium
+
+Gallium's search with guide files and a weighted choice of which goal to take next. `--guide PATH`, which can be
+repeated, reads a file that says which goals to take first. `--functions PATH`, which can be repeated too, reads a file
+of functions that the guards of guides call. The goal taken next is the oldest unit goal, the guides' goal, the
+heuristic's goal or any goal at random, picked by `--unit-goal-weight`, `--guided-goal-weight`,
+`--heuristic-goal-weight` and `--random-goal-weight`, so that no goal waits forever. Same other options and reward as
+Gallium. See [prefix-nogood-solvers.md](prefix-nogood-solvers.md#guides-berkelium).
+
 ## Genius *(ridge + horizon)*
 
 Dual reward: horizon CGW at rule-scope nodes, ridge decision-count otherwise. See the genius manifests.
