@@ -88,7 +88,8 @@
 #include "infrastructure/pns_goal_nogood_eliminations.hpp"
 #include "infrastructure/pns_goal_statistics_frame_hub.hpp"
 #include "infrastructure/pns_head_elimination_counting_deactivator.hpp"
-#include "infrastructure/pns_guided_goal_try_chooser.hpp"
+#include "infrastructure/pns_goal_shortlist.hpp"
+#include "infrastructure/pns_guided_goal_chooser.hpp"
 #include "infrastructure/pns_head_elimination_counts.hpp"
 #include "infrastructure/pns_lineage_pinning_path_interner.hpp"
 #include "infrastructure/pns_lineage_pool.hpp"
@@ -119,8 +120,8 @@
 #include "infrastructure/pns_survivor_counting_linker.hpp"
 #include "infrastructure/pns_turn_records.hpp"
 #include "infrastructure/pns_turn_taker.hpp"
-#include "infrastructure/pns_turn_goal_try_chooser.hpp"
-#include "infrastructure/pns_unit_goal_try_chooser.hpp"
+#include "infrastructure/pns_turn_goal_chooser.hpp"
+#include "infrastructure/pns_unit_goal_chooser.hpp"
 #include "infrastructure/pns_weighted_goal_chooser.hpp"
 #include "infrastructure/uniform_fraction_sample.hpp"
 #include "infrastructure/uniform_index_sample.hpp"
@@ -282,7 +283,7 @@ struct dbuct_pns_berkelium_manifest {
                                                    frame_bump_allocator, pattern_variable_binder_t,
                                                    function_evaluator_t, guide_bind_map_t, frame_bump_allocator>;
     using guided_goal_lister_t     = guided_goal_lister<pns_active_goals, guide_store, guide_matcher_t>;
-    using guided_turn_goal_chooser_t = pns_constrained_goal_chooser<guided_goal_lister_t, pns_head_elimination_counts,
+    using guided_turn_goal_chooser_t = pns_constrained_goal_chooser<pns_goal_shortlist, pns_head_elimination_counts,
                                                                     shared_degree_finder_t>;
     using heuristic_turn_goal_chooser_t = pns_constrained_goal_chooser<pns_active_goals, pns_head_elimination_counts,
                                                                        shared_degree_finder_t>;
@@ -298,10 +299,11 @@ struct dbuct_pns_berkelium_manifest {
     using goal_index_sample_t = uniform_index_sample<std::mt19937>;
     using goal_fraction_sample_t = uniform_fraction_sample<std::mt19937>;
     using random_turn_goal_chooser_t = pns_random_turn_goal_chooser<pns_active_goals, goal_index_sample_t>;
-    using unit_goal_chooser_t = pns_unit_goal_try_chooser<unit_goal_popper_t>;
-    using guided_goal_chooser_t = pns_guided_goal_try_chooser<guided_goal_lister_t, guided_turn_goal_chooser_t>;
-    using heuristic_goal_chooser_t = pns_turn_goal_try_chooser<heuristic_turn_goal_chooser_t>;
-    using random_goal_chooser_t = pns_turn_goal_try_chooser<random_turn_goal_chooser_t>;
+    using unit_goal_chooser_t = pns_unit_goal_chooser<unit_goal_popper_t>;
+    using guided_goal_chooser_t = pns_guided_goal_chooser<guided_goal_lister_t, pns_goal_shortlist,
+                                                          guided_turn_goal_chooser_t>;
+    using heuristic_goal_chooser_t = pns_turn_goal_chooser<heuristic_turn_goal_chooser_t>;
+    using random_goal_chooser_t = pns_turn_goal_chooser<random_turn_goal_chooser_t>;
     using weighted_goal_chooser_t = pns_weighted_goal_chooser<goal_fraction_sample_t, unit_goal_chooser_t,
                                                               guided_goal_chooser_t, heuristic_goal_chooser_t,
                                                               random_goal_chooser_t>;
@@ -441,6 +443,7 @@ struct dbuct_pns_berkelium_manifest {
     function_evaluator_t           function_evaluator_;
     guide_matcher_t                guide_matcher_;
     guided_goal_lister_t           guided_goal_lister_;
+    pns_goal_shortlist             guided_goal_shortlist_;
     guided_turn_goal_chooser_t     guided_turn_goal_chooser_;
     heuristic_turn_goal_chooser_t  heuristic_turn_goal_chooser_;
     unit_goal_popper_t             unit_goal_popper_;

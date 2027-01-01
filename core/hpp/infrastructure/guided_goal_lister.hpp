@@ -5,15 +5,13 @@
 #include "value_objects/guide.hpp"
 #include "value_objects/lineage.hpp"
 
-// Finds the active goals the guides name: the ones matched by the first guide that matches any. match_guides() asks
-// the guides and says whether any goal was matched; list_active_goals() then lists the goals of the last asking, and
-// none if no guide matched.
+// Lists the active goals the guides name: the ones matched by the first guide that matches any, and none if no guide
+// matches a goal. The list is valid until the next call.
 template<typename IListActiveGoals, typename IListGuides, typename IMatchGuide>
 struct guided_goal_lister {
     guided_goal_lister(const IListActiveGoals& list_active_goals, const IListGuides& list_guides,
                        IMatchGuide& match_guide);
-    bool match_guides();
-    const std::set<const goal_lineage*>& list_active_goals() const;
+    const std::set<const goal_lineage*>& list_guided_goals();
 
 private:
     const IListActiveGoals& list_active_goals_;
@@ -34,7 +32,7 @@ GUIDED_GOAL_LISTER::guided_goal_lister(const IListActiveGoals& list_active_goals
     , matching_() {}
 
 GUIDED_GOAL_LISTER_TEMPLATE
-bool GUIDED_GOAL_LISTER::match_guides() {
+const std::set<const goal_lineage*>& GUIDED_GOAL_LISTER::list_guided_goals() {
     const std::set<const goal_lineage*>& goals = list_active_goals_.list_active_goals();
     matching_.clear();
     for (const guide& tried : list_guides_.list_guides()) {
@@ -43,13 +41,8 @@ bool GUIDED_GOAL_LISTER::match_guides() {
                 matching_.insert(gl);
         }
         if (!matching_.empty())
-            return true;
+            break;
     }
-    return false;
-}
-
-GUIDED_GOAL_LISTER_TEMPLATE
-const std::set<const goal_lineage*>& GUIDED_GOAL_LISTER::list_active_goals() const {
     return matching_;
 }
 

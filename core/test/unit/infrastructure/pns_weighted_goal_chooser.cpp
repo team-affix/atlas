@@ -14,12 +14,12 @@ struct MockSampleFraction {
     MOCK_METHOD(double, sample_fraction, ());
 };
 
-struct MockTryChooseGoal {
-    MOCK_METHOD(std::optional<pns_goal_choice>, try_choose_goal, ());
+struct MockChooseGoal {
+    MOCK_METHOD(std::optional<pns_goal_choice>, choose_goal, ());
 };
 
 struct PnsWeightedGoalChooserTest : public ::testing::Test {
-    using mock_t = StrictMock<MockTryChooseGoal>;
+    using mock_t = StrictMock<MockChooseGoal>;
     using chooser_t = pns_weighted_goal_chooser<StrictMock<MockSampleFraction>, mock_t, mock_t, mock_t, mock_t>;
 
     chooser_t make_chooser(std::array<double, 4> weights) {
@@ -44,7 +44,7 @@ TEST_F(PnsWeightedGoalChooserTest, TheChooserWhoseShareHoldsTheSampleIsTheOnlyOn
     const double samples[4] = {0.39, 0.41, 0.89, 0.91};
     for (size_t chooser_index = 0; chooser_index < 4; ++chooser_index) {
         EXPECT_CALL(sampler, sample_fraction()).WillOnce(Return(samples[chooser_index]));
-        EXPECT_CALL(choosers[chooser_index], try_choose_goal()).WillOnce(Return(choice(chooser_index)));
+        EXPECT_CALL(choosers[chooser_index], choose_goal()).WillOnce(Return(choice(chooser_index)));
         EXPECT_EQ(chooser.choose_goal(), choice(chooser_index).value());
     }
 }
@@ -52,15 +52,15 @@ TEST_F(PnsWeightedGoalChooserTest, TheChooserWhoseShareHoldsTheSampleIsTheOnlyOn
 TEST_F(PnsWeightedGoalChooserTest, ASampleAtTheEdgeOfAShareBelongsToTheNextChooser) {
     chooser_t chooser = make_chooser({5, 5, 0, 0});
     EXPECT_CALL(sampler, sample_fraction()).WillOnce(Return(0.5));
-    EXPECT_CALL(choosers[1], try_choose_goal()).WillOnce(Return(choice(1)));
+    EXPECT_CALL(choosers[1], choose_goal()).WillOnce(Return(choice(1)));
     EXPECT_EQ(chooser.choose_goal(), choice(1).value());
 }
 
 TEST_F(PnsWeightedGoalChooserTest, TheWeightsNeedNotSumToOne) {
     chooser_t chooser = make_chooser({30, 10, 0, 0});
     EXPECT_CALL(sampler, sample_fraction()).WillOnce(Return(0.74)).WillOnce(Return(0.76));
-    EXPECT_CALL(choosers[0], try_choose_goal()).WillOnce(Return(choice(0)));
-    EXPECT_CALL(choosers[1], try_choose_goal()).WillOnce(Return(choice(1)));
+    EXPECT_CALL(choosers[0], choose_goal()).WillOnce(Return(choice(0)));
+    EXPECT_CALL(choosers[1], choose_goal()).WillOnce(Return(choice(1)));
     EXPECT_EQ(chooser.choose_goal(), choice(0).value());
     EXPECT_EQ(chooser.choose_goal(), choice(1).value());
 }
@@ -70,9 +70,9 @@ TEST_F(PnsWeightedGoalChooserTest, AChooserThatChoosesNothingIsSetAsideAndTheRes
     chooser_t chooser = make_chooser({4, 3, 2, 1});
     InSequence order;
     EXPECT_CALL(sampler, sample_fraction()).WillOnce(Return(0.1));
-    EXPECT_CALL(choosers[0], try_choose_goal()).WillOnce(Return(std::nullopt));
+    EXPECT_CALL(choosers[0], choose_goal()).WillOnce(Return(std::nullopt));
     EXPECT_CALL(sampler, sample_fraction()).WillOnce(Return(0.6));
-    EXPECT_CALL(choosers[2], try_choose_goal()).WillOnce(Return(choice(2)));
+    EXPECT_CALL(choosers[2], choose_goal()).WillOnce(Return(choice(2)));
     EXPECT_EQ(chooser.choose_goal(), choice(2).value());
 }
 
@@ -80,11 +80,11 @@ TEST_F(PnsWeightedGoalChooserTest, ChoosersAreSetAsideOneAfterAnotherUntilOneCho
     chooser_t chooser = make_chooser({4, 3, 2, 1});
     InSequence order;
     EXPECT_CALL(sampler, sample_fraction()).WillOnce(Return(0.5));
-    EXPECT_CALL(choosers[1], try_choose_goal()).WillOnce(Return(std::nullopt));
+    EXPECT_CALL(choosers[1], choose_goal()).WillOnce(Return(std::nullopt));
     EXPECT_CALL(sampler, sample_fraction()).WillOnce(Return(0.0));
-    EXPECT_CALL(choosers[0], try_choose_goal()).WillOnce(Return(std::nullopt));
+    EXPECT_CALL(choosers[0], choose_goal()).WillOnce(Return(std::nullopt));
     EXPECT_CALL(sampler, sample_fraction()).WillOnce(Return(0.99));
-    EXPECT_CALL(choosers[3], try_choose_goal()).WillOnce(Return(choice(3)));
+    EXPECT_CALL(choosers[3], choose_goal()).WillOnce(Return(choice(3)));
     EXPECT_EQ(chooser.choose_goal(), choice(3).value());
 }
 
@@ -92,11 +92,11 @@ TEST_F(PnsWeightedGoalChooserTest, AChooserSetAsideIsAskedAgainForTheNextChoice)
     chooser_t chooser = make_chooser({1, 1, 0, 0});
     InSequence order;
     EXPECT_CALL(sampler, sample_fraction()).WillOnce(Return(0.1));
-    EXPECT_CALL(choosers[0], try_choose_goal()).WillOnce(Return(std::nullopt));
+    EXPECT_CALL(choosers[0], choose_goal()).WillOnce(Return(std::nullopt));
     EXPECT_CALL(sampler, sample_fraction()).WillOnce(Return(0.1));
-    EXPECT_CALL(choosers[1], try_choose_goal()).WillOnce(Return(choice(1)));
+    EXPECT_CALL(choosers[1], choose_goal()).WillOnce(Return(choice(1)));
     EXPECT_CALL(sampler, sample_fraction()).WillOnce(Return(0.1));
-    EXPECT_CALL(choosers[0], try_choose_goal()).WillOnce(Return(choice(0)));
+    EXPECT_CALL(choosers[0], choose_goal()).WillOnce(Return(choice(0)));
     EXPECT_EQ(chooser.choose_goal(), choice(1).value());
     EXPECT_EQ(chooser.choose_goal(), choice(0).value());
 }
@@ -104,8 +104,8 @@ TEST_F(PnsWeightedGoalChooserTest, AChooserSetAsideIsAskedAgainForTheNextChoice)
 TEST_F(PnsWeightedGoalChooserTest, AChooserOfWeightZeroIsNeverPickedWhileAnotherChooses) {
     chooser_t chooser = make_chooser({0, 1, 0, 1});
     EXPECT_CALL(sampler, sample_fraction()).WillOnce(Return(0.0)).WillOnce(Return(0.999));
-    EXPECT_CALL(choosers[1], try_choose_goal()).WillOnce(Return(choice(1)));
-    EXPECT_CALL(choosers[3], try_choose_goal()).WillOnce(Return(choice(3)));
+    EXPECT_CALL(choosers[1], choose_goal()).WillOnce(Return(choice(1)));
+    EXPECT_CALL(choosers[3], choose_goal()).WillOnce(Return(choice(3)));
     EXPECT_EQ(chooser.choose_goal(), choice(1).value());
     EXPECT_EQ(chooser.choose_goal(), choice(3).value());
 }
@@ -114,16 +114,16 @@ TEST_F(PnsWeightedGoalChooserTest, ChoosersOfWeightZeroAreAskedInOrderOnceEveryW
     chooser_t chooser = make_chooser({1, 0, 0, 0});
     InSequence order;
     EXPECT_CALL(sampler, sample_fraction()).WillOnce(Return(0.3));
-    EXPECT_CALL(choosers[0], try_choose_goal()).WillOnce(Return(std::nullopt));
-    EXPECT_CALL(choosers[1], try_choose_goal()).WillOnce(Return(std::nullopt));
-    EXPECT_CALL(choosers[2], try_choose_goal()).WillOnce(Return(choice(2)));
+    EXPECT_CALL(choosers[0], choose_goal()).WillOnce(Return(std::nullopt));
+    EXPECT_CALL(choosers[1], choose_goal()).WillOnce(Return(std::nullopt));
+    EXPECT_CALL(choosers[2], choose_goal()).WillOnce(Return(choice(2)));
     EXPECT_EQ(chooser.choose_goal(), choice(2).value());
 }
 
 TEST_F(PnsWeightedGoalChooserTest, WithEveryWeightZeroNothingIsSampledAndTheFirstChooserThatChoosesDecides) {
     chooser_t chooser = make_chooser({0, 0, 0, 0});
     InSequence order;
-    EXPECT_CALL(choosers[0], try_choose_goal()).WillOnce(Return(std::nullopt));
-    EXPECT_CALL(choosers[1], try_choose_goal()).WillOnce(Return(choice(1)));
+    EXPECT_CALL(choosers[0], choose_goal()).WillOnce(Return(std::nullopt));
+    EXPECT_CALL(choosers[1], choose_goal()).WillOnce(Return(choice(1)));
     EXPECT_EQ(chooser.choose_goal(), choice(1).value());
 }

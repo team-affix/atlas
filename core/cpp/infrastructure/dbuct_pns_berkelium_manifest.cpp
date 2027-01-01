@@ -149,7 +149,8 @@ dbuct_pns_berkelium_manifest::dbuct_pns_berkelium_manifest(
     , guide_matcher_(active_goals_, goal_exprs_, pattern_matcher_, guide_frame_allocator_, pattern_variable_binder_,
                      function_evaluator_, guide_bind_map_, guide_frame_allocator_)
     , guided_goal_lister_(active_goals_, guides_in_order, guide_matcher_)
-    , guided_turn_goal_chooser_(guided_goal_lister_, head_elimination_counts_, shared_degree_finder_)
+    , guided_goal_shortlist_()
+    , guided_turn_goal_chooser_(guided_goal_shortlist_, head_elimination_counts_, shared_degree_finder_)
     , heuristic_turn_goal_chooser_(active_goals_, head_elimination_counts_, shared_degree_finder_)
     , unit_goal_popper_(unit_goals_, active_goals_)
     , goal_rng_(random_seed)
@@ -157,7 +158,7 @@ dbuct_pns_berkelium_manifest::dbuct_pns_berkelium_manifest(
     , goal_fraction_sample_(goal_rng_)
     , random_turn_goal_chooser_(active_goals_, goal_index_sample_)
     , unit_goal_chooser_(unit_goal_popper_)
-    , guided_goal_chooser_(guided_goal_lister_, guided_turn_goal_chooser_)
+    , guided_goal_chooser_(guided_goal_lister_, guided_goal_shortlist_, guided_turn_goal_chooser_)
     , heuristic_goal_chooser_(heuristic_turn_goal_chooser_)
     , random_goal_chooser_(random_turn_goal_chooser_)
     , weighted_goal_chooser_(goal_fraction_sample_, unit_goal_chooser_, guided_goal_chooser_,
