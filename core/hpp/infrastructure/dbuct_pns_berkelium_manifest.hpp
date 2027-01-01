@@ -132,10 +132,12 @@
 #include "infrastructure/dbuct_pns_retractor.hpp"
 #include "infrastructure/dbuct_pns_rule_chooser.hpp"
 
-// Composition root of Berkelium: Gallium's search with guides. The goals that may take a turn are the ones matched by
-// the first guide that matches any, or all of them if none does; the most constrained of those takes it. A guide's
-// guard is evaluated over state of the guides' own (bindings laid over the binding log, frames, exprs), so it reads
-// the search's bindings and changes nothing of the search.
+// Composition root of Berkelium: Gallium's search with guides and a weighted choice of the goal resolved next. That
+// goal is the oldest unit goal, the guides' goal (the most constrained of the goals matched by the first guide that
+// matches any), the heuristic's goal (the most constrained of all), or any active goal at random; which of these is
+// picked at random by weight, among those that have a goal to give. Unit goals are kept in an age index that a
+// resolved goal is erased from. A guide's guard is evaluated over state of the guides' own (bindings laid over the
+// binding log, frames, exprs), so it reads the search's bindings and changes nothing of the search.
 struct dbuct_pns_berkelium_manifest {
     using shared_bind_map_t          = dbuct_bind_map<globalizer>;
     using binding_log_t              = pns_binding_log<globalizer>;

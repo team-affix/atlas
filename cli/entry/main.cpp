@@ -654,7 +654,7 @@ int main(int argc, char** argv) {
 
     auto* dbuct_pns_berkelium_sub = app.add_subcommand(
         "dbuct-pns-berkelium",
-        "Run Berkelium: Gallium's search with guide files, which say which goals to take first");
+        "Run Berkelium: Gallium's search with guide files and a weighted choice of which goal to take next");
     dbuct_pns_berkelium_sub->add_option("file", dbuct_pns_berkelium_opts.file, "CHC input file")->required();
     dbuct_pns_berkelium_sub->add_option("-g,--goal", dbuct_pns_berkelium_opts.goals_str, "Goal body string, e.g. \"p(X), q(X)\"")->required();
     dbuct_pns_berkelium_sub->add_option("--budget", dbuct_pns_berkelium_opts.budget,
@@ -672,7 +672,8 @@ int main(int argc, char** argv) {
                           "How often the next goal is the guides' goal, in proportion to the other "
                           "goal weights; 0 leaves it as a last resort")
         ->check(CLI::NonNegativeNumber);
-    dbuct_pns_berkelium_sub->add_option("--heuristic-goal-weight", dbuct_pns_berkelium_opts.goal_chooser_weights.heuristic,
+    dbuct_pns_berkelium_sub->add_option("--heuristic-goal-weight",
+                          dbuct_pns_berkelium_opts.goal_chooser_weights.heuristic,
                           "How often the next goal is the heuristic's goal, in proportion to the other "
                           "goal weights; 0 leaves it as a last resort")
         ->check(CLI::NonNegativeNumber);

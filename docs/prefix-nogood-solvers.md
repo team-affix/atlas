@@ -4,7 +4,8 @@
 memory trimmed below each nogood (see [Trimming](#trimming-uranium)). `dbuct-pns-plutonium` is Uranium with its path
 nodes and DBUCT tree kept in a file and paged out over a memory budget (see [Paging](#paging-plutonium)).
 `dbuct-pns-curium` is Gallium with tables of answers shared between goals (see [Tabling](#tabling-curium)).
-`dbuct-pns-berkelium` is Gallium with guide files, which say which goals to take first (see [Guides](#guides-berkelium)).
+`dbuct-pns-berkelium` is Gallium with guide files, which say which goals to take first, and a weighted choice of the
+goal taken next (see [Guides](#guides-berkelium)).
 
 PNS is a class of sim-based solvers. Each member is a `<name>_manifest` + `<name>_runtime` and a CLI subcommand, like
 the other sim solvers. Shared infrastructure uses the `pns_` prefix. Glue to DBUCT uses `dbuct_pns_`. Gallium's own
@@ -399,7 +400,8 @@ answer once however many proofs it has, so the number of times a query is solved
 
 `dbuct-pns-berkelium` runs Gallium's search with guide files. A guide says which goal to take next in some situation. It
 never says how to resolve it: rules are chosen by DBUCT and the rollout as in Gallium. Every goal has to be solved
-sooner or later, so guides change how long the search takes but not its answers. Without guides, this is Gallium.
+sooner or later, so guides change how long the search takes but not its answers. Without guides the answers are
+Gallium's, but the goals are not taken in Gallium's order: see "Which goal is taken" below.
 
 **Guide files.** Each line is one guide: the goal to take, then optionally the goals that must be there too, each
 after an `&`, then optionally a bar and a guard that must hold.

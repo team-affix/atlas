@@ -29,8 +29,8 @@
 #include "infrastructure/var_names.hpp"
 
 // CLI handler for the `dbuct-pns-berkelium` command: parses the database, the goals, the guide files, whose guides are
-// asked in the order given, and the function files their guards call, wires up a dbuct_pns_berkelium_runtime, and drives the shared solve loop that prints
-// solutions and progress.
+// asked in the order given, and the function files their guards call, wires up a dbuct_pns_berkelium_runtime, and
+// drives the shared solve loop that prints solutions and progress.
 struct dbuct_pns_berkelium_command_handler {
     using printer_t = expr_printer<id_var_printer, named_functor_printer<functor_names>>;
     using SolveTimer     = solve_timer<steady_now>;
