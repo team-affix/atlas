@@ -62,7 +62,6 @@
 #include "infrastructure/dbuct_goal_candidate_rules.hpp"
 #include "infrastructure/dbuct_goal_exprs.hpp"
 #include "infrastructure/dbuct_mhu_elimination_generator.hpp"
-#include "infrastructure/dbuct_unit_goals.hpp"
 
 #include "infrastructure/pattern_matcher.hpp"
 #include "infrastructure/pattern_variable_binder.hpp"
@@ -120,6 +119,7 @@
 #include "infrastructure/pns_turn_records.hpp"
 #include "infrastructure/pns_turn_taker.hpp"
 #include "infrastructure/pns_unit_first_goal_chooser.hpp"
+#include "infrastructure/pns_unit_goal_queue.hpp"
 
 #include "infrastructure/dbuct_pns_gallium_reward.hpp"
 #include "infrastructure/dbuct_pns_retractor.hpp"
@@ -140,7 +140,7 @@ struct dbuct_pns_berkelium_manifest {
     using unifier_factory_t          = unifier_factory<globalizer, local_bind_map_t>;
     using goal_exprs_t               = dbuct_goal_exprs;
     using goal_candidate_rules_t     = dbuct_goal_candidate_rules;
-    using unit_goals_t               = dbuct_unit_goals;
+    using unit_goals_t               = pns_unit_goal_queue;
     using candidate_frame_offsets_t  = dbuct_candidate_frame_offsets;
     using chosen_goal_candidates_t   = dbuct_chosen_goal_candidates;
     using frame_bump_allocator_t     = dbuct_frame_bump_allocator;

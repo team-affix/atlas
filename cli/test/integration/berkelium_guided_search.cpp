@@ -159,6 +159,32 @@ TEST_F(BerkeliumGuidedSearchIntegrationTest, AProblemTheGuidesWereNotWrittenForI
     expect_guides_keep_models(k_ancestor, "ancestor(X, Y), ancestor(Y, jim)", 3);
 }
 
+// The goals below used to keep the search going forever. With the second number picked as zero, the mul is forced
+// again and again, each time with a larger first number, and only the lt that bounds that number ends it. Forced
+// goals are taken oldest first, so that lt gets its turn.
+TEST_F(BerkeliumGuidedSearchIntegrationTest, FactorsOfANumberAreTheSameWithEveryGuide) {
+    write_guides();
+    const std::string bound = peano(7);
+    expect_guides_keep_models(k_arithmetic, "lt(X, " + bound + "), lt(Y, " + bound + "), mul(X, Y, " + peano(6) + ")",
+                              4);
+}
+
+TEST_F(BerkeliumGuidedSearchIntegrationTest, AProductNoNumbersGiveIsRefutedWithEveryGuide) {
+    write_guides();
+    const std::string bound = peano(5);
+    expect_guides_keep_models(k_arithmetic, "lt(X, " + bound + "), lt(Y, " + bound + "), mul(X, Y, " + peano(7) + ")",
+                              0);
+}
+
+TEST_F(BerkeliumGuidedSearchIntegrationTest, AGuideThatTakesEveryBoundFirstStillLetsTheSearchRunOut) {
+    const std::string bound = peano(4);
+    const std::string goal = "lt(X, " + bound + "), lt(Y, " + bound + "), mul(X, Y, " + peano(2) + ")";
+    const std::multiset<std::string> unguided = models(run(k_arithmetic, goal, {}));
+    EXPECT_EQ(unguided.size(), 2);
+    EXPECT_EQ(models(run(k_arithmetic, goal, {write("bounds.guide", "lt(X, N).\n")})), unguided);
+    EXPECT_EQ(models(run(k_arithmetic, goal, {write("any.guide", "lt(_, _) & mul(_, _, _).\n")})), unguided);
+}
+
 // One guard calls a function nobody wrote and the other asks for what cannot be, so neither ever holds, and the
 // search finds what it finds without them. The order the models come in is not compared: a new name in a guide file
 // can change it.
