@@ -1,5 +1,5 @@
 // Integration: function files read by the parser and evaluated by the real function_evaluator, pattern_matcher,
-// identical_expr_checker, pattern_variable_binder and overlay bind map, over the bindings of a search.
+// identical_expr_checker, pattern_variable_binder and guide_bind_map, over the bindings of a search.
 //
 // The contract checked here: a function only looks. It tells variables from functors under the search's bindings,
 // takes a functor of any name apart, commits to the first line whose guard holds, hands results back by unifying
@@ -23,15 +23,13 @@
 #include "infrastructure/function_store.hpp"
 #include "infrastructure/functor_names.hpp"
 #include "infrastructure/globalizer.hpp"
+#include "infrastructure/guide_bind_map.hpp"
 #include "infrastructure/guide_matcher.hpp"
 #include "infrastructure/identical_expr_checker.hpp"
 #include "infrastructure/non_backtracking_var_sequencer.hpp"
 #include "infrastructure/pattern_matcher.hpp"
 #include "infrastructure/pattern_variable_binder.hpp"
 #include "infrastructure/pns_binding_log.hpp"
-#include "infrastructure/pns_overlay_bind_map.hpp"
-#include "infrastructure/rollback_unifier.hpp"
-#include "infrastructure/trailed_bind_map.hpp"
 #include "infrastructure/unifier.hpp"
 #include "parser/generated/CHCLexer.h"
 #include "parser/generated/CHCParser.h"
@@ -56,15 +54,13 @@ struct MockGetGoalExpr {
 
 struct FunctionEvaluationIntegrationTest : public ::testing::Test {
     using binding_log_t   = pns_binding_log<globalizer>;
-    using scratch_t       = pns_overlay_bind_map<globalizer, binding_log_t>;
-    using bind_map_t      = trailed_bind_map<scratch_t, scratch_t, scratch_t>;
+    using bind_map_t      = guide_bind_map<globalizer, binding_log_t>;
     using unifier_t       = unifier<globalizer, bind_map_t>;
-    using rollback_t      = rollback_unifier<unifier_t, bind_map_t, bind_map_t>;
     using checker_t       = identical_expr_checker<bind_map_t, globalizer>;
     using matcher_t       = pattern_matcher<bind_map_t, checker_t>;
     using binder_t        = pattern_variable_binder<globalizer, bind_map_t>;
     using evaluator_t     = function_evaluator<function_store, matcher_t, frame_bump_allocator, binder_t, bind_map_t,
-                                               expr_pool, expr_pool, rollback_t, bind_map_t, bind_map_t>;
+                                               expr_pool, expr_pool, unifier_t, bind_map_t, bind_map_t>;
 
     using guide_matcher_t = guide_matcher<NiceMock<MockListActiveGoals>, NiceMock<MockGetGoalExpr>, matcher_t,
                                           frame_bump_allocator, binder_t, evaluator_t, bind_map_t,
@@ -218,15 +214,13 @@ struct FunctionEvaluationIntegrationTest : public ::testing::Test {
     uint32_t next_functor_id{k_first_user_functor_id};
     function_store functions;
     binding_log_t binding_log{globalize};
-    scratch_t scratch{globalize, binding_log};
-    bind_map_t bind_map{scratch, scratch, scratch};
+    bind_map_t bind_map{globalize, binding_log};
     unifier_t guide_unifier{globalize, &bind_map};
-    rollback_t rollback{guide_unifier, bind_map, bind_map};
     checker_t checker{bind_map, globalize};
     matcher_t matcher{bind_map, checker};
     binder_t binder{globalize, bind_map};
     frame_bump_allocator frames{k_first_guide_frame_offset};
-    evaluator_t evaluator{functions, matcher, frames, binder, bind_map, built_pool, built_pool, rollback, bind_map,
+    evaluator_t evaluator{functions, matcher, frames, binder, bind_map, built_pool, built_pool, guide_unifier, bind_map,
                           bind_map};
     NiceMock<MockListActiveGoals> active_goals;
     NiceMock<MockGetGoalExpr> goal_exprs;
@@ -671,7 +665,7 @@ TEST_F(FunctionEvaluationIntegrationTest, ADeepComputationGivesTheRightAnswerAnd
     EXPECT_FALSE(holds("times(" + peano(20) + ", " + peano(20) + ", " + peano(399) + ")"));
     EXPECT_TRUE(holds("less(" + peano(499) + ", " + peano(500) + "), !less(" + peano(500) + ", " + peano(500) + ")"));
     EXPECT_EQ(frames.peek(), k_first_guide_frame_offset);
-    EXPECT_EQ(bind_map.count_bindings(), 0);
+    EXPECT_EQ(bind_map.open_layer(), 1) << "no layer was left open";
 }
 
 // The guard takes frames and binds their variables all the way down the goal. Whether it holds or not, none of that
@@ -691,7 +685,7 @@ TEST_F(FunctionEvaluationIntegrationTest, NothingAGuardBoundOrBumpedIsLeftOnceIt
     const framed_expr search_variable{pool.make_var(var_map.at("X")), k_search_frame};
     EXPECT_TRUE(guide_matches("p(A, B) | A = B, ground(A).", "p(f(X, b), f(a, Y))"));
     EXPECT_EQ(bind_map.whnf(search_variable), search_variable) << "X was bound to a while the guard was evaluated";
-    EXPECT_EQ(bind_map.count_bindings(), 0);
+    EXPECT_EQ(bind_map.open_layer(), 1) << "no layer was left open";
     EXPECT_FALSE(guide_matches("p(A, B) | A = B, !ground(A).", "p(f(X, b), f(a, Y))"));
     EXPECT_EQ(bind_map.whnf(search_variable), search_variable);
     EXPECT_EQ(frames.peek(), k_first_guide_frame_offset);

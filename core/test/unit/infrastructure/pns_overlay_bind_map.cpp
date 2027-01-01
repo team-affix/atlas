@@ -63,13 +63,3 @@ TEST_F(PnsOverlayBindMapTest, BindingAScratchKeyTwiceBreaksTheInvariant) {
     overlay.bind(1, {&atom, 0});
     EXPECT_THROW(overlay.bind(1, {&atom, 0}), std::logic_error);
 }
-
-TEST_F(PnsOverlayBindMapTest, UnbindingForgetsOneScratchBindingAndKeepsTheOthers) {
-    overlay.bind(1, {&atom, 0});
-    overlay.bind(2, {&atom, 0});
-    overlay.unbind(1);
-    EXPECT_EQ(overlay.whnf({&var1, 0}).skeleton, &var1);
-    EXPECT_EQ(overlay.whnf({&var2, 0}).skeleton, &atom);
-    overlay.bind(1, {&var2, 0});
-    EXPECT_EQ(overlay.whnf({&var1, 0}).skeleton, &atom);
-}

@@ -28,6 +28,7 @@
 #include "infrastructure/goal_candidates_activator.hpp"
 #include "infrastructure/goal_candidates_deactivator.hpp"
 #include "infrastructure/goal_deactivator.hpp"
+#include "infrastructure/guide_bind_map.hpp"
 #include "infrastructure/guide_matcher.hpp"
 #include "infrastructure/guided_goal_lister.hpp"
 #include "infrastructure/guide_store.hpp"
@@ -42,12 +43,10 @@
 #include "infrastructure/querier.hpp"
 #include "infrastructure/ra_rule_id_set_factory.hpp"
 #include "infrastructure/resolver.hpp"
-#include "infrastructure/rollback_unifier.hpp"
 #include "infrastructure/solution_detector.hpp"
 #include "infrastructure/solver_driver.hpp"
 #include "infrastructure/solver_frame_depth_tracker.hpp"
 #include "infrastructure/subgoals_activator.hpp"
-#include "infrastructure/trailed_bind_map.hpp"
 #include "infrastructure/tree_walker.hpp"
 #include "infrastructure/unifier.hpp"
 #include "infrastructure/unifier_factory.hpp"
@@ -263,18 +262,15 @@ struct dbuct_pns_berkelium_manifest {
                                                             shared_representatives_t, shared_representatives_t>;
     using identical_expr_checker_t = identical_expr_checker<shared_bind_map_t, globalizer>;
     using pattern_matcher_t        = pattern_matcher<shared_bind_map_t, identical_expr_checker_t>;
-    using guide_scratch_bind_map_t = pns_overlay_bind_map<globalizer, binding_log_t>;
-    using guide_bind_map_t         = trailed_bind_map<guide_scratch_bind_map_t, guide_scratch_bind_map_t,
-                                                      guide_scratch_bind_map_t>;
+    using guide_bind_map_t         = guide_bind_map<globalizer, binding_log_t>;
     using guide_unifier_t          = unifier<globalizer, guide_bind_map_t>;
-    using guide_rollback_unifier_t = rollback_unifier<guide_unifier_t, guide_bind_map_t, guide_bind_map_t>;
     using guide_identical_expr_checker_t = identical_expr_checker<guide_bind_map_t, globalizer>;
     using function_pattern_matcher_t = pattern_matcher<guide_bind_map_t, guide_identical_expr_checker_t>;
     using pattern_variable_binder_t = pattern_variable_binder<globalizer, guide_bind_map_t>;
     using function_evaluator_t     = function_evaluator<function_store, function_pattern_matcher_t,
                                                         frame_bump_allocator, pattern_variable_binder_t,
                                                         guide_bind_map_t, expr_pool, expr_pool,
-                                                        guide_rollback_unifier_t, guide_bind_map_t, guide_bind_map_t>;
+                                                        guide_unifier_t, guide_bind_map_t, guide_bind_map_t>;
     using guide_matcher_t          = guide_matcher<pns_active_goals, goal_exprs_t, pattern_matcher_t,
                                                    frame_bump_allocator, pattern_variable_binder_t,
                                                    function_evaluator_t, guide_bind_map_t, frame_bump_allocator>;
@@ -418,10 +414,8 @@ struct dbuct_pns_berkelium_manifest {
     pattern_matcher_t              pattern_matcher_;
     frame_bump_allocator           guide_frame_allocator_;
     expr_pool                      guide_expr_pool_;
-    guide_scratch_bind_map_t       guide_scratch_bind_map_;
     guide_bind_map_t               guide_bind_map_;
     guide_unifier_t                guide_unifier_;
-    guide_rollback_unifier_t       guide_rollback_unifier_;
     guide_identical_expr_checker_t guide_identical_expr_checker_;
     function_pattern_matcher_t     function_pattern_matcher_;
     pattern_variable_binder_t      pattern_variable_binder_;

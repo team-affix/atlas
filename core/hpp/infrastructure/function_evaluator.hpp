@@ -21,15 +21,16 @@
 //
 // Unifying binds variables, also ones the caller passed in, and that is how a call hands something back. What a
 // condition bound stays bound for the conditions after it. It is taken back when a list of conditions does not hold
-// as a whole, and after a !C whether C held or not.
+// as a whole, and after a !C whether C held or not: each of the two opens a layer of bindings first and drops it
+// then. A unification that fails halfway needs no care of its own, since it is always inside one of the two.
 template<typename IListFunctionCases, typename ITryMatch, typename IBumpFrame, typename IBindPatternVariables,
-         typename IWhnf, typename IMakeFunctor, typename IMakeVar, typename ITryUnify, typename ICountBindings,
-         typename ITrimBindings>
+         typename IWhnf, typename IMakeFunctor, typename IMakeVar, typename IUnify, typename IOpenBindingLayer,
+         typename IDropBindingLayers>
 struct function_evaluator {
     function_evaluator(const IListFunctionCases& list_function_cases, const ITryMatch& try_match,
                        IBumpFrame& bump_frame, IBindPatternVariables& bind_pattern_variables, IWhnf& whnf,
-                       IMakeFunctor& make_functor, IMakeVar& make_var, ITryUnify& try_unify,
-                       const ICountBindings& count_bindings, ITrimBindings& trim_bindings);
+                       IMakeFunctor& make_functor, IMakeVar& make_var, IUnify& unify,
+                       IOpenBindingLayer& open_binding_layer, IDropBindingLayers& drop_binding_layers);
     bool holds(const expr* condition, uint32_t frame_offset);
     bool holds_all(const std::vector<const expr*>& conditions, uint32_t frame_offset);
 
@@ -39,6 +40,7 @@ private:
     bool call(const expr* called, uint32_t frame_offset);
     bool decompose(const expr* decomposed, const expr* list, uint32_t frame_offset);
     bool compose(framed_expr composed, const expr* list, uint32_t frame_offset);
+    bool unify(framed_expr lhs, framed_expr rhs);
 
     const IListFunctionCases& list_function_cases_;
     const ITryMatch& try_match_;
@@ -47,25 +49,25 @@ private:
     IWhnf& whnf_;
     IMakeFunctor& make_functor_;
     IMakeVar& make_var_;
-    ITryUnify& try_unify_;
-    const ICountBindings& count_bindings_;
-    ITrimBindings& trim_bindings_;
+    IUnify& unify_;
+    IOpenBindingLayer& open_binding_layer_;
+    IDropBindingLayers& drop_binding_layers_;
 };
 
 #define FUNCTION_EVALUATOR_TEMPLATE \
     template<typename IListFunctionCases, typename ITryMatch, typename IBumpFrame, \
              typename IBindPatternVariables, typename IWhnf, typename IMakeFunctor, typename IMakeVar, \
-             typename ITryUnify, typename ICountBindings, typename ITrimBindings>
+             typename IUnify, typename IOpenBindingLayer, typename IDropBindingLayers>
 #define FUNCTION_EVALUATOR \
     function_evaluator<IListFunctionCases, ITryMatch, IBumpFrame, IBindPatternVariables, IWhnf, IMakeFunctor, \
-                       IMakeVar, ITryUnify, ICountBindings, ITrimBindings>
+                       IMakeVar, IUnify, IOpenBindingLayer, IDropBindingLayers>
 
 FUNCTION_EVALUATOR_TEMPLATE
 FUNCTION_EVALUATOR::function_evaluator(const IListFunctionCases& list_function_cases, const ITryMatch& try_match,
                                        IBumpFrame& bump_frame, IBindPatternVariables& bind_pattern_variables,
                                        IWhnf& whnf, IMakeFunctor& make_functor, IMakeVar& make_var,
-                                       ITryUnify& try_unify, const ICountBindings& count_bindings,
-                                       ITrimBindings& trim_bindings)
+                                       IUnify& unify, IOpenBindingLayer& open_binding_layer,
+                                       IDropBindingLayers& drop_binding_layers)
     : list_function_cases_(list_function_cases)
     , try_match_(try_match)
     , bump_frame_(bump_frame)
@@ -73,9 +75,9 @@ FUNCTION_EVALUATOR::function_evaluator(const IListFunctionCases& list_function_c
     , whnf_(whnf)
     , make_functor_(make_functor)
     , make_var_(make_var)
-    , try_unify_(try_unify)
-    , count_bindings_(count_bindings)
-    , trim_bindings_(trim_bindings) {}
+    , unify_(unify)
+    , open_binding_layer_(open_binding_layer)
+    , drop_binding_layers_(drop_binding_layers) {}
 
 FUNCTION_EVALUATOR_TEMPLATE
 bool FUNCTION_EVALUATOR::holds(const expr* condition, uint32_t frame_offset) {
@@ -85,13 +87,13 @@ bool FUNCTION_EVALUATOR::holds(const expr* condition, uint32_t frame_offset) {
         return std::holds_alternative<expr::var>(bound.skeleton->content);
     }
     if (functor.id == k_not_functor_id) {
-        const size_t binding_count_before = count_bindings_.count_bindings();
+        const size_t layer_count_before = open_binding_layer_.open_layer();
         const bool negated_held = holds(functor.args[0], frame_offset);
-        trim_bindings_.trim_bindings(binding_count_before);
+        drop_binding_layers_.drop_layers(layer_count_before);
         return !negated_held;
     }
     if (functor.id == k_unify_functor_id)
-        return try_unify_.try_unify({functor.args[0], frame_offset}, {functor.args[1], frame_offset});
+        return unify({functor.args[0], frame_offset}, {functor.args[1], frame_offset});
     if (functor.id == k_decompose_functor_id)
         return decompose(functor.args[0], functor.args[1], frame_offset);
     return call(condition, frame_offset);
@@ -99,11 +101,11 @@ bool FUNCTION_EVALUATOR::holds(const expr* condition, uint32_t frame_offset) {
 
 FUNCTION_EVALUATOR_TEMPLATE
 bool FUNCTION_EVALUATOR::holds_all(const std::vector<const expr*>& conditions, uint32_t frame_offset) {
-    const size_t binding_count_before = count_bindings_.count_bindings();
+    const size_t layer_count_before = open_binding_layer_.open_layer();
     for (const expr* condition : conditions) {
         if (holds(condition, frame_offset))
             continue;
-        trim_bindings_.trim_bindings(binding_count_before);
+        drop_binding_layers_.drop_layers(layer_count_before);
         return false;
     }
     return true;
@@ -136,7 +138,7 @@ bool FUNCTION_EVALUATOR::decompose(const expr* decomposed, const expr* list, uin
         name_and_args = make_functor_.make_functor(k_cons_functor_id, {functor->args[i - 1], name_and_args});
     const expr* name = make_functor_.make_functor(functor->id, {});
     name_and_args = make_functor_.make_functor(k_cons_functor_id, {name, name_and_args});
-    return try_unify_.try_unify({list, frame_offset}, {name_and_args, bound.frame_offset});
+    return unify({list, frame_offset}, {name_and_args, bound.frame_offset});
 }
 
 // Binds the unbound variable to the functor that the list names: its first element must be a name, a functor without
@@ -169,7 +171,19 @@ bool FUNCTION_EVALUATOR::compose(framed_expr composed, const expr* list, uint32_
     const uint32_t composed_frame_offset = bump_frame_.bump(args.size());
     bind_pattern_variables_.bind_pattern_variables(composed_frame_offset, args);
     const expr* made = make_functor_.make_functor(name_functor->id, arg_variables);
-    return try_unify_.try_unify(composed, {made, composed_frame_offset});
+    return unify(composed, {made, composed_frame_offset});
+}
+
+// Runs a unification to its end. What it bound before it failed is left for the layer around it to drop.
+FUNCTION_EVALUATOR_TEMPLATE
+bool FUNCTION_EVALUATOR::unify(framed_expr lhs, framed_expr rhs) {
+    auto unification = unify_.unify(lhs, rhs);
+    while (!unification.done()) {
+        unification.resume();
+        if (unification.has_yield())
+            unification.consume_yield();
+    }
+    return unification.result();
 }
 
 #undef FUNCTION_EVALUATOR

@@ -453,15 +453,20 @@ or does not, and it hands something back by unifying its arguments.
 
 **Unifying.** `=` and `=..` unify as the search does, occurs check included, and so they bind variables, also
 variables of the search and variables a caller passed in. The bindings are kept in a store of the guides' own
-(`trailed_bind_map` over a `pns_overlay_bind_map`): the search's bindings are read and never changed.
+(`guide_bind_map`): the search's bindings are read and never changed.
 
 - What a condition bound is seen by the conditions after it, and by the caller of the function it is in. That is how
   a call hands something back.
-- A unification that fails leaves nothing bound (`rollback_unifier`).
 - What a list of conditions bound is taken back if the list does not hold as a whole: a guard that fails, a body
   that fails, a guide's guard before another goal is tried for a companion.
 - What a `!C` bound is taken back after it, whether C held or not. So `!!C` asks whether C holds and keeps nothing.
 - Everything is taken back once the guide has been asked.
+
+`guide_bind_map` keeps its bindings in layers. A list of conditions and a `!C` each open a layer before they are
+evaluated. If the list does not hold, and after a `!C` either way, the layers are dropped down to where they were,
+and what was bound since goes with them. If the list holds, its layer stays under whatever is opened next. A
+unification that fails halfway needs nothing of its own: it is always inside a list or a `!C`. A layer is not a frame
+of the search, and nothing of the search opens or drops one.
 
 **Function files.** `--functions PATH` reads a file, and can be repeated. Each line is one case of a function: a head,
 then optionally a bar and a guard, then optionally `=>` and a body (`CHC.g4`, rule `functions`). A guard and a body
@@ -521,6 +526,6 @@ both use a name.
 **What evaluating touches.** Each case that is tried, and each guide whose guard is evaluated, gets a frame of its own,
 as a rule does when it is resolved with. These frames, the bindings of their variables (`pattern_variable_binder`), and
 the lists and functors `=..` makes are kept in stores of the guides' own: a `frame_bump_allocator` that starts far
-above the search's frames, a `pns_overlay_bind_map` laid over the search's binding log, and an `expr_pool`. No frame is
+above the search's frames, a `guide_bind_map` laid over the search's binding log, and an `expr_pool`. No frame is
 dropped when a call returns: the frames and bindings are all dropped after each guide is asked. The search's own
 stores are only read.

@@ -2,12 +2,14 @@
 #include <vector>
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
+#include "infrastructure/coroutine.hpp"
 #include "infrastructure/function_evaluator.hpp"
 
 using ::testing::_;
 using ::testing::DoAll;
 using ::testing::Eq;
 using ::testing::InSequence;
+using ::testing::Invoke;
 using ::testing::NiceMock;
 using ::testing::Return;
 using ::testing::ReturnArg;
@@ -46,32 +48,44 @@ struct MockMakeVar {
     MOCK_METHOD(const expr*, make_var, (uint32_t));
 };
 
-struct MockTryUnify {
-    MOCK_METHOD(bool, try_unify, (framed_expr, framed_expr));
+struct MockUnify {
+    MOCK_METHOD((coroutine<uint32_t, bool>), unify, (framed_expr, framed_expr));
 };
 
-struct MockCountBindings {
-    MOCK_METHOD(size_t, count_bindings, (), (const));
+struct MockOpenBindingLayer {
+    MOCK_METHOD(size_t, open_layer, ());
 };
 
-struct MockTrimBindings {
-    MOCK_METHOD(void, trim_bindings, (size_t));
+struct MockDropBindingLayers {
+    MOCK_METHOD(void, drop_layers, (size_t));
 };
+
+// A unification that binds a variable and then succeeds.
+coroutine<uint32_t, bool> unified(framed_expr, framed_expr) {
+    co_yield 9u;
+    co_return true;
+}
+
+// A unification that binds a variable and then fails.
+coroutine<uint32_t, bool> clashed(framed_expr, framed_expr) {
+    co_yield 9u;
+    co_return false;
+}
 
 struct FunctionEvaluatorTest : public ::testing::Test {
     static constexpr uint32_t k_called = 20;
     static constexpr uint32_t k_caller_frame = 100;
     static constexpr uint32_t k_first_frame = 200;
     static constexpr uint32_t k_second_frame = 300;
-    static constexpr size_t k_binding_count = 5;
+    static constexpr size_t k_layer_count = 5;
 
     FunctionEvaluatorTest() {
         ON_CALL(functions, list_cases(_, _)).WillByDefault(ReturnRef(no_cases));
         ON_CALL(functions, list_cases(k_called, 1)).WillByDefault(ReturnRef(cases));
         ON_CALL(patterns, try_match(_, _, _)).WillByDefault(Return(false));
         ON_CALL(bindings, whnf(_)).WillByDefault(ReturnArg<0>());
-        ON_CALL(unifier, try_unify(_, _)).WillByDefault(Return(false));
-        ON_CALL(counter, count_bindings()).WillByDefault(Return(k_binding_count));
+        ON_CALL(unifier, unify(_, _)).WillByDefault(Invoke(clashed));
+        ON_CALL(layer_opener, open_layer()).WillByDefault(Return(k_layer_count));
     }
 
     // The head matches the call, leaving the case's variables standing for matched.
@@ -118,14 +132,15 @@ struct FunctionEvaluatorTest : public ::testing::Test {
     NiceMock<MockWhnf> bindings;
     NiceMock<MockMakeFunctor> exprs;
     NiceMock<MockMakeVar> variables;
-    NiceMock<MockTryUnify> unifier;
-    NiceMock<MockCountBindings> counter;
-    NiceMock<MockTrimBindings> trimmer;
+    NiceMock<MockUnify> unifier;
+    NiceMock<MockOpenBindingLayer> layer_opener;
+    NiceMock<MockDropBindingLayers> layer_dropper;
     function_evaluator<NiceMock<MockListFunctionCases>, NiceMock<MockTryMatch>, NiceMock<MockBumpFrame>,
                        NiceMock<MockBindPatternVariables>, NiceMock<MockWhnf>, NiceMock<MockMakeFunctor>,
-                       NiceMock<MockMakeVar>, NiceMock<MockTryUnify>, NiceMock<MockCountBindings>,
-                       NiceMock<MockTrimBindings>>
-        evaluator{functions, patterns, frames, binder, bindings, exprs, variables, unifier, counter, trimmer};
+                       NiceMock<MockMakeVar>, NiceMock<MockUnify>, NiceMock<MockOpenBindingLayer>,
+                       NiceMock<MockDropBindingLayers>>
+        evaluator{functions, patterns, frames, binder, bindings, exprs, variables, unifier, layer_opener,
+                  layer_dropper};
 };
 
 }
@@ -146,16 +161,16 @@ TEST_F(FunctionEvaluatorTest, ANegationHoldsWhenWhatItNegatesDoesNot) {
 }
 
 TEST_F(FunctionEvaluatorTest, WhatANegatedConditionBoundIsTakenBackWhetherItHeldOrNot) {
-    EXPECT_CALL(trimmer, trim_bindings(k_binding_count)).Times(2);
+    EXPECT_CALL(layer_dropper, drop_layers(k_layer_count)).Times(2);
     EXPECT_TRUE(evaluator.holds(&no_unification, k_caller_frame));
-    ON_CALL(unifier, try_unify(_, _)).WillByDefault(Return(true));
+    ON_CALL(unifier, unify(_, _)).WillByDefault(Invoke(unified));
     EXPECT_FALSE(evaluator.holds(&no_unification, k_caller_frame));
 }
 
 TEST_F(FunctionEvaluatorTest, AUnificationUnifiesItsTwoSidesInTheFrameOfItsLine) {
-    EXPECT_CALL(unifier, try_unify(framed_expr{&variable, k_caller_frame}, framed_expr{&atom, k_caller_frame}))
-        .WillOnce(Return(true))
-        .WillOnce(Return(false));
+    EXPECT_CALL(unifier, unify(framed_expr{&variable, k_caller_frame}, framed_expr{&atom, k_caller_frame}))
+        .WillOnce(Invoke(unified))
+        .WillOnce(Invoke(clashed));
     EXPECT_TRUE(evaluator.holds(&unification, k_caller_frame));
     EXPECT_FALSE(evaluator.holds(&unification, k_caller_frame));
 }
@@ -222,8 +237,8 @@ TEST_F(FunctionEvaluatorTest, WhatAFailedGuardBoundIsTakenBackAndWhatABodyThatHo
     match_head(&second_head, matched);
     EXPECT_CALL(frames, bump(1)).WillOnce(Return(k_first_frame)).WillOnce(Return(k_second_frame));
     ON_CALL(bindings, whnf(framed_expr{&variable, k_first_frame})).WillByDefault(Return(bound_to));
-    ON_CALL(unifier, try_unify(_, _)).WillByDefault(Return(true));
-    EXPECT_CALL(trimmer, trim_bindings(k_binding_count)).Times(1);
+    ON_CALL(unifier, unify(_, _)).WillByDefault(Invoke(unified));
+    EXPECT_CALL(layer_dropper, drop_layers(k_layer_count)).Times(1);
     EXPECT_TRUE(evaluator.holds(&call, k_caller_frame));
 }
 
@@ -234,12 +249,12 @@ TEST_F(FunctionEvaluatorTest, AllHoldOnlyIfEachDoes) {
 }
 
 TEST_F(FunctionEvaluatorTest, WhatConditionsBoundIsKeptIfTheyAllHoldAndTakenBackIfOneDoesNot) {
-    ON_CALL(unifier, try_unify(_, _)).WillByDefault(Return(true));
-    EXPECT_CALL(trimmer, trim_bindings(_)).Times(0);
+    ON_CALL(unifier, unify(_, _)).WillByDefault(Invoke(unified));
+    EXPECT_CALL(layer_dropper, drop_layers(_)).Times(0);
     EXPECT_TRUE(evaluator.holds_all({&unification, &is_variable}, k_caller_frame));
-    ::testing::Mock::VerifyAndClearExpectations(&trimmer);
+    ::testing::Mock::VerifyAndClearExpectations(&layer_dropper);
     ON_CALL(bindings, whnf(framed_expr{&variable, k_caller_frame})).WillByDefault(Return(bound_to));
-    EXPECT_CALL(trimmer, trim_bindings(k_binding_count));
+    EXPECT_CALL(layer_dropper, drop_layers(k_layer_count));
     EXPECT_FALSE(evaluator.holds_all({&unification, &is_variable}, k_caller_frame));
 }
 
@@ -258,9 +273,9 @@ struct FunctionEvaluatorDecomposeTest : public FunctionEvaluatorTest {
 };
 
 TEST_F(FunctionEvaluatorDecomposeTest, TheListIsUnifiedWithTheNameAndArgumentsInTheFunctorsFrame) {
-    EXPECT_CALL(unifier, try_unify(framed_expr{&list, k_caller_frame}, framed_expr{&name_and_args, 7}))
-        .WillOnce(Return(true))
-        .WillOnce(Return(false));
+    EXPECT_CALL(unifier, unify(framed_expr{&list, k_caller_frame}, framed_expr{&name_and_args, 7}))
+        .WillOnce(Invoke(unified))
+        .WillOnce(Invoke(clashed));
     EXPECT_TRUE(evaluator.holds(&decomposition, k_caller_frame));
     EXPECT_FALSE(evaluator.holds(&decomposition, k_caller_frame));
 }
@@ -290,24 +305,24 @@ TEST_F(FunctionEvaluatorComposeTest, AnUnboundVariableIsUnifiedWithTheFunctorThe
     const matched_t args{framed_expr{&argument_a, k_caller_frame}, framed_expr{&argument_b, 7}};
     InSequence in_order;
     EXPECT_CALL(binder, bind_pattern_variables(k_first_frame, Eq(args)));
-    EXPECT_CALL(unifier, try_unify(unbound, framed_expr{&composed, k_first_frame})).WillOnce(Return(true));
+    EXPECT_CALL(unifier, unify(unbound, framed_expr{&composed, k_first_frame})).WillOnce(Invoke(unified));
     EXPECT_TRUE(evaluator.holds(&composition, k_caller_frame));
 }
 
 TEST_F(FunctionEvaluatorComposeTest, AListThatDoesNotEndComposesNothing) {
     ON_CALL(bindings, whnf(framed_expr{&other_variable, k_caller_frame}))
         .WillByDefault(Return(framed_expr{&other_variable, 7}));
-    EXPECT_CALL(unifier, try_unify(_, _)).Times(0);
+    EXPECT_CALL(unifier, unify(_, _)).Times(0);
     EXPECT_FALSE(evaluator.holds(&composition, k_caller_frame));
 }
 
 TEST_F(FunctionEvaluatorComposeTest, ANameThatIsAVariableOrHasArgumentsComposesNothing) {
-    EXPECT_CALL(unifier, try_unify(_, _)).Times(0);
+    EXPECT_CALL(unifier, unify(_, _)).Times(0);
     EXPECT_FALSE(evaluator.holds(&decomposition, k_caller_frame)) << "its list starts with an unbound variable";
     EXPECT_FALSE(evaluator.holds(&composition_named_by_functor, k_caller_frame));
 }
 
 TEST_F(FunctionEvaluatorComposeTest, WhatIsNoListComposesNothing) {
-    EXPECT_CALL(unifier, try_unify(_, _)).Times(0);
+    EXPECT_CALL(unifier, unify(_, _)).Times(0);
     EXPECT_FALSE(evaluator.holds(&composition_from_atom, k_caller_frame));
 }

@@ -137,15 +137,13 @@ dbuct_pns_berkelium_manifest::dbuct_pns_berkelium_manifest(
     , pattern_matcher_(shared_bind_map_, identical_expr_checker_)
     , guide_frame_allocator_(k_first_guide_frame_offset)
     , guide_expr_pool_()
-    , guide_scratch_bind_map_(globalizer_, binding_log_)
-    , guide_bind_map_(guide_scratch_bind_map_, guide_scratch_bind_map_, guide_scratch_bind_map_)
+    , guide_bind_map_(globalizer_, binding_log_)
     , guide_unifier_(globalizer_, &guide_bind_map_)
-    , guide_rollback_unifier_(guide_unifier_, guide_bind_map_, guide_bind_map_)
     , guide_identical_expr_checker_(guide_bind_map_, globalizer_)
     , function_pattern_matcher_(guide_bind_map_, guide_identical_expr_checker_)
     , pattern_variable_binder_(globalizer_, guide_bind_map_)
     , function_evaluator_(functions, function_pattern_matcher_, guide_frame_allocator_, pattern_variable_binder_,
-                          guide_bind_map_, guide_expr_pool_, guide_expr_pool_, guide_rollback_unifier_,
+                          guide_bind_map_, guide_expr_pool_, guide_expr_pool_, guide_unifier_,
                           guide_bind_map_, guide_bind_map_)
     , guide_matcher_(active_goals_, goal_exprs_, pattern_matcher_, guide_frame_allocator_, pattern_variable_binder_,
                      function_evaluator_, guide_bind_map_, guide_frame_allocator_)
