@@ -48,13 +48,20 @@ struct GuidedGoalListerTest : public ::testing::Test {
 
 }
 
-TEST_F(GuidedGoalListerTest, WithoutGuidesEveryActiveGoalIsListed) {
+TEST_F(GuidedGoalListerTest, WithoutGuidesNoGoalIsMatchedOrListed) {
     in_order.clear();
-    EXPECT_EQ(lister.list_active_goals(), active);
+    EXPECT_FALSE(lister.match_guides());
+    EXPECT_TRUE(lister.list_active_goals().empty());
 }
 
-TEST_F(GuidedGoalListerTest, EveryActiveGoalIsListedWhenNoGuideMatches) {
-    EXPECT_EQ(lister.list_active_goals(), active);
+TEST_F(GuidedGoalListerTest, NoGoalIsListedWhenNoGuideMatches) {
+    EXPECT_FALSE(lister.match_guides());
+    EXPECT_TRUE(lister.list_active_goals().empty());
+}
+
+TEST_F(GuidedGoalListerTest, NoGoalIsListedBeforeTheGuidesAreAsked) {
+    ON_CALL(guide_matches, matches(first, &goal_a)).WillByDefault(Return(true));
+    EXPECT_TRUE(lister.list_active_goals().empty());
 }
 
 TEST_F(GuidedGoalListerTest, EveryGoalTheFirstGuideMatchesIsListedAndTheSecondIsNotAsked) {
@@ -62,18 +69,33 @@ TEST_F(GuidedGoalListerTest, EveryGoalTheFirstGuideMatchesIsListedAndTheSecondIs
     EXPECT_CALL(guide_matches, matches(first, &goal_b)).WillOnce(Return(false));
     EXPECT_CALL(guide_matches, matches(first, &goal_c)).WillOnce(Return(true));
     EXPECT_CALL(guide_matches, matches(second, _)).Times(0);
+    EXPECT_TRUE(lister.match_guides());
     EXPECT_THAT(lister.list_active_goals(), UnorderedElementsAre(&goal_a, &goal_c));
 }
 
 TEST_F(GuidedGoalListerTest, TheSecondGuideDecidesWhenTheFirstMatchesNoGoal) {
     ON_CALL(guide_matches, matches(second, &goal_b)).WillByDefault(Return(true));
+    EXPECT_TRUE(lister.match_guides());
     EXPECT_THAT(lister.list_active_goals(), UnorderedElementsAre(&goal_b));
 }
 
-TEST_F(GuidedGoalListerTest, NothingIsKeptFromTheListBefore) {
+TEST_F(GuidedGoalListerTest, ListingDoesNotAskTheGuidesAgain) {
     ON_CALL(guide_matches, matches(first, &goal_a)).WillByDefault(Return(true));
+    EXPECT_TRUE(lister.match_guides());
+    EXPECT_CALL(guide_matches, matches(_, _)).Times(0);
+    EXPECT_THAT(lister.list_active_goals(), UnorderedElementsAre(&goal_a));
+    EXPECT_THAT(lister.list_active_goals(), UnorderedElementsAre(&goal_a));
+}
+
+TEST_F(GuidedGoalListerTest, NothingIsKeptFromTheAskingBefore) {
+    ON_CALL(guide_matches, matches(first, &goal_a)).WillByDefault(Return(true));
+    EXPECT_TRUE(lister.match_guides());
     EXPECT_THAT(lister.list_active_goals(), UnorderedElementsAre(&goal_a));
     ON_CALL(guide_matches, matches(first, &goal_a)).WillByDefault(Return(false));
     ON_CALL(guide_matches, matches(first, &goal_b)).WillByDefault(Return(true));
+    EXPECT_TRUE(lister.match_guides());
     EXPECT_THAT(lister.list_active_goals(), UnorderedElementsAre(&goal_b));
+    ON_CALL(guide_matches, matches(first, &goal_b)).WillByDefault(Return(false));
+    EXPECT_FALSE(lister.match_guides());
+    EXPECT_TRUE(lister.list_active_goals().empty());
 }

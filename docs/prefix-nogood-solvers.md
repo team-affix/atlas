@@ -414,18 +414,27 @@ lt(X, N) & mul(X, _, _) | ground(N).  % the same, but only if the bound has no u
 unlike in rules, order matters. `cli/examples/arithmetic/arithmetic.guide` is an example. Guide files share the grammar
 of `.chc` files (`CHC.g4`, rule `guides`).
 
-**Which goal is taken.** A pending unit goal comes first. Otherwise the first guide that matches any goal decides
-(`guided_goal_lister`): of the goals it matches, the most constrained one takes the turn. If no guide matches, the most
-constrained of all the goals does. Guides are asked only on a miss in the goal choice cache, so the goal at a path stays
-fixed.
+**Which goal is taken.** There are four ways to choose the goal resolved next, each with a weight
+(`pns_goal_chooser_weights`):
 
-A pending unit goal is always taken, oldest first (`pns_unit_goal_queue`). The rest is the usual choice of the goal
-that takes a turn, and it is made with probability `--usual-goal-probability` (0.8 unless given). Otherwise any active
-goal takes the turn, each equally likely (`pns_nondeterministic_goal_chooser` over `pns_constrained_goal_chooser` and
-`pns_random_turn_goal_chooser`, under `pns_unit_first_goal_chooser`). This is so that a guide which names a goal that
-gives itself again without end does not keep the other goals from ever taking a turn. It does nothing about a chain of
-unit goals without end: those are still all taken first. The pick is made under the goal choice cache like any other,
-once per path. A probability of 1 never picks at random.
+- the oldest pending unit goal (`pns_unit_goal_try_chooser` over `pns_unit_goal_queue`), 0.80;
+- the guides' goal (`pns_guided_goal_try_chooser`): all the guide files count as one way. The first guide that matches
+  any goal decides (`guided_goal_lister`), and of the goals it matches the most constrained one takes the turn, 0.15;
+- the heuristic's goal, the most constrained of all the goals (`pns_constrained_goal_chooser`), 0.04;
+- any active goal at random, each equally likely (`pns_random_turn_goal_chooser`), 0.01.
+
+`pns_weighted_goal_chooser` picks one way at random in proportion to the weights. A way that has no goal to give (no
+unit goal is pending, or no guide matches) is set aside, and one of the rest is picked in proportion to their weights,
+until one gives a goal. The weights are flat: they are not nested one inside the other, and need not sum to one. A way
+of weight zero is never picked; it is asked, in the order above, only when every way with a weight gave nothing, so
+weights of 1, 0, 0, 0 give the strict order unit goal, guides, heuristic.
+
+The weights are `--unit-goal-weight`, `--guided-goal-weight`, `--heuristic-goal-weight` and `--random-goal-weight`.
+A goal taken by any way but the first takes a turn, even if it is a pending unit goal.
+
+No way is always obeyed, so that no goal waits forever. A chain of unit goals without end, or a guide that names a goal
+which gives itself again without end, would otherwise keep a goal that ends the search from ever being taken. The pick
+is made under the goal choice cache like any other, once per path, so the goal at a path stays fixed.
 
 **When a guide matches** (`guide_matcher`, `pattern_matcher`, `identical_expr_checker`).
 

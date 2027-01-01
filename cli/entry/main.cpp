@@ -646,7 +646,7 @@ int main(int argc, char** argv) {
         uint32_t seed                 = 0;
         std::optional<double> exploration_constant;
         double grant_k = dbuct_pns_berkelium_runtime::k_default_grant_k;
-        double usual_goal_probability = dbuct_pns_berkelium_runtime::k_default_usual_goal_probability;
+        pns_goal_chooser_weights goal_chooser_weights = dbuct_pns_berkelium_runtime::k_default_goal_chooser_weights;
         std::vector<std::string> guide_paths;
         std::vector<std::string> function_paths;
         size_t sim_progress_interval  = 1000;
@@ -664,10 +664,22 @@ int main(int argc, char** argv) {
                           "MCTS exploration constant (default: the budget)");
     dbuct_pns_berkelium_sub->add_option("--grant-k", dbuct_pns_berkelium_opts.grant_k,
                           "DBUCT visit-proportional grant k (grant = 1 + k * visits; larger camps longer)");
-    dbuct_pns_berkelium_sub->add_option("--usual-goal-probability", dbuct_pns_berkelium_opts.usual_goal_probability,
-                          "How often, with no unit goal pending, the turn goes to the guides' and the heuristic's "
-                          "goal; the rest of the time to any goal at random (1 never picks at random)")
-        ->check(CLI::Range(0.0, 1.0));
+    dbuct_pns_berkelium_sub->add_option("--unit-goal-weight", dbuct_pns_berkelium_opts.goal_chooser_weights.unit,
+                          "How often the next goal is the oldest pending unit goal, in proportion to the other "
+                          "goal weights; 0 leaves it as a last resort")
+        ->check(CLI::NonNegativeNumber);
+    dbuct_pns_berkelium_sub->add_option("--guided-goal-weight", dbuct_pns_berkelium_opts.goal_chooser_weights.guided,
+                          "How often the next goal is the guides' goal, in proportion to the other "
+                          "goal weights; 0 leaves it as a last resort")
+        ->check(CLI::NonNegativeNumber);
+    dbuct_pns_berkelium_sub->add_option("--heuristic-goal-weight", dbuct_pns_berkelium_opts.goal_chooser_weights.heuristic,
+                          "How often the next goal is the heuristic's goal, in proportion to the other "
+                          "goal weights; 0 leaves it as a last resort")
+        ->check(CLI::NonNegativeNumber);
+    dbuct_pns_berkelium_sub->add_option("--random-goal-weight", dbuct_pns_berkelium_opts.goal_chooser_weights.random,
+                          "How often the next goal is any goal at random, in proportion to the other "
+                          "goal weights; 0 leaves it as a last resort")
+        ->check(CLI::NonNegativeNumber);
     dbuct_pns_berkelium_sub->add_option("--guide", dbuct_pns_berkelium_opts.guide_paths,
                           "Guide file to use; repeat it for more, asked in the order given (default: none)")
         ->allow_extra_args(false);
@@ -683,7 +695,7 @@ int main(int argc, char** argv) {
                                                   ? dbuct_pns_berkelium_opts.exploration_constant.value()
                                                   : static_cast<double>(dbuct_pns_berkelium_opts.budget),
                                               dbuct_pns_berkelium_opts.grant_k,
-                                              dbuct_pns_berkelium_opts.usual_goal_probability,
+                                              dbuct_pns_berkelium_opts.goal_chooser_weights,
                                               dbuct_pns_berkelium_opts.guide_paths,
                                               dbuct_pns_berkelium_opts.function_paths,
                                               dbuct_pns_berkelium_opts.sim_progress_interval);

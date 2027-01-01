@@ -491,7 +491,7 @@ runtime_ref& make_runtime_session(
                 // Berkelium's exploration constant defaults to its budget in the CLI; the suite does the same.
                 static_cast<double>(max_resolutions),
                 dbuct_pns_berkelium_runtime::k_default_grant_k,
-                dbuct_pns_berkelium_runtime::k_default_usual_goal_probability,
+                dbuct_pns_berkelium_runtime::k_default_goal_chooser_weights,
                 holder.berkelium_guides,
                 holder.berkelium_functions);
             holder.ref.emplace(runtime_ref::variant_t{&*holder.dbuct_pns_berkelium});

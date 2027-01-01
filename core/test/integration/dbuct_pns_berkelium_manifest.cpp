@@ -37,8 +37,8 @@ struct DbuctPnsBerkeliumManifestIntegrationTest : public ::testing::Test {
     static constexpr double k_exploration_constant = 1.414;
     static constexpr double k_grant_k = 0.1;
     static constexpr size_t k_tick_cap = 20000;
-    // The goal the guides and the heuristic name is always the one taken, never a goal picked at random.
-    static constexpr double k_always_usual = 1.0;
+    // A pending unit goal always comes first, then the guides' goal, then the heuristic's; none is picked at random.
+    static constexpr pns_goal_chooser_weights k_in_strict_order{.unit = 1, .guided = 0, .heuristic = 0, .random = 0};
 
     template<typename Runtime>
     solve_record run(Runtime& runtime, uint32_t var_count, size_t max_ticks) {
@@ -60,14 +60,14 @@ struct DbuctPnsBerkeliumManifestIntegrationTest : public ::testing::Test {
 
     dbuct_pns_berkelium_runtime make_berkelium(uint32_t initial_var_count, uint32_t seed) {
         return make_berkelium_picking(initial_var_count, seed,
-                                      dbuct_pns_berkelium_runtime::k_default_usual_goal_probability);
+                                      dbuct_pns_berkelium_runtime::k_default_goal_chooser_weights);
     }
 
     dbuct_pns_berkelium_runtime make_berkelium_picking(uint32_t initial_var_count, uint32_t seed,
-                                                       double usual_goal_probability) {
+                                                       pns_goal_chooser_weights goal_chooser_weights) {
         return dbuct_pns_berkelium_runtime{
             database, initial_goals, initial_var_count, k_budget, seed, k_exploration_constant, k_grant_k,
-            usual_goal_probability, guides_in_order, functions};
+            goal_chooser_weights, guides_in_order, functions};
     }
 
     void push_small() {
@@ -221,7 +221,7 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, TheGoalAGuideNamesIsTheOneDecid
         guide_store one_guide;
         one_guide.push({.goal = fun(named, {var(0)}), .companions = {}, .guard = {}, .var_count = 1});
         dbuct_pns_berkelium_runtime berkelium{two_goals, goals, 1, k_budget, 1, k_exploration_constant, k_grant_k,
-                                              k_always_usual, one_guide, functions};
+                                              k_in_strict_order, one_guide, functions};
         size_t decision_count = 0;
         while (berkelium.next()) {
             if (!berkelium.solved())
@@ -284,7 +284,7 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AGuardDecidesWhetherItsGuideApp
                          .var_count = 1});
         two_guides.push({.goal = fun("second", {var(0)}), .companions = {}, .guard = {}, .var_count = 1});
         dbuct_pns_berkelium_runtime berkelium{two_goals, goals, 1, k_budget, 1, k_exploration_constant, k_grant_k,
-                                              k_always_usual, two_guides, functions};
+                                              k_in_strict_order, two_guides, functions};
         size_t decision_count = 0;
         while (berkelium.next()) {
             if (!berkelium.solved())
@@ -334,7 +334,7 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AnotherGoalIsTriedForACompanion
                             .var_count = 3});
         tagged_guides.push({.goal = fun("second", {var(0)}), .companions = {}, .guard = {}, .var_count = 1});
         dbuct_pns_berkelium_runtime berkelium{tagged, goals, 1, k_budget, 1, k_exploration_constant, k_grant_k,
-                                              k_always_usual, tagged_guides, functions};
+                                              k_in_strict_order, tagged_guides, functions};
         size_t decision_count = 0;
         while (berkelium.next()) {
             if (!berkelium.solved())
@@ -434,5 +434,16 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AGoalPickedAtRandomEndsAGuidesE
     initial_goals.push(fun("big", {var(0)}));
     initial_goals.push(fun("small", {var(0)}));
     guides_in_order.push({.goal = fun("nat", {var(0)}), .companions = {}, .guard = {}, .var_count = 1});
+    expect_models_then_refutation(1, 0, 2000);
+}
+
+// small(A) bounds A, but two rules fit it whatever A is, so it is never a unit goal, and mul(A, 0, 2) is an endless
+// chain of unit goals. Now and then another goal is picked in place of the pending unit goal, so small(A) gets its
+// turn and the search runs out.
+TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AGoalPickedInPlaceOfAUnitGoalEndsAnEndlessChainOfUnitGoals) {
+    push_arithmetic();
+    push_small();
+    initial_goals.push(fun("small", {var(0)}));
+    initial_goals.push(fun("mul", {var(0), peano(0), peano(2)}));
     expect_models_then_refutation(1, 0, 2000);
 }

@@ -68,7 +68,7 @@ struct BerkeliumGuidedSearchIntegrationTest : public ::testing::Test {
         std::streambuf* old_out = std::cout.rdbuf(captured.rdbuf());
         std::streambuf* old_in = std::cin.rdbuf(enters.rdbuf());
         dbuct_pns_berkelium_command_handler(database, goal, k_frontier_budget, k_seed, k_exploration_constant,
-                                            k_grant_k, dbuct_pns_berkelium_runtime::k_default_usual_goal_probability,
+                                            k_grant_k, dbuct_pns_berkelium_runtime::k_default_goal_chooser_weights,
                                             guides, {k_terms, numbers_path_}, k_sim_progress_interval)();
         std::cout.rdbuf(old_out);
         std::cin.rdbuf(old_in);

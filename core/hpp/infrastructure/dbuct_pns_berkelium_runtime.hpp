@@ -9,17 +9,19 @@
 #include "infrastructure/guide_store.hpp"
 #include "infrastructure/initial_goal_exprs.hpp"
 #include "value_objects/lemma.hpp"
+#include "value_objects/pns_goal_chooser_weights.hpp"
 
 // Berkelium's session API. next() runs one episode; after it, solved() says whether the goals were solved and
 // normalize() reads the bindings. frontier_budget is how many new path nodes one episode may make. grant_k is DBUCT's
-// visit-proportional grant coefficient (grant = 1 + k * visits; larger camps longer). usual_goal_probability is how
-// often, when no unit goal is pending, the goal that takes the turn is the guides' and the heuristic's; the rest of
-// the time it is any active goal at random. A pending unit goal always comes first. guides_in_order say which goals
+// visit-proportional grant coefficient (grant = 1 + k * visits; larger camps longer). goal_chooser_weights say how
+// often the goal resolved next is the oldest pending unit goal, the guides' goal, the heuristic's goal, or any active
+// goal at random, in proportion to each other; a way with no goal to give is passed over. guides_in_order say which goals
 // to take first, the first guide foremost; with none, this is Gallium. functions are what the guides' guards call.
 // Both must outlive the runtime.
 struct dbuct_pns_berkelium_runtime {
     static constexpr double k_default_grant_k = 0.1;
-    static constexpr double k_default_usual_goal_probability = 0.8;
+    static constexpr pns_goal_chooser_weights k_default_goal_chooser_weights{
+        .unit = 0.80, .guided = 0.15, .heuristic = 0.04, .random = 0.01};
 
     dbuct_pns_berkelium_runtime(
         db& database,
@@ -29,7 +31,7 @@ struct dbuct_pns_berkelium_runtime {
         uint32_t random_seed,
         double exploration_constant,
         double grant_k,
-        double usual_goal_probability,
+        pns_goal_chooser_weights goal_chooser_weights,
         const guide_store& guides_in_order,
         const function_store& functions);
 

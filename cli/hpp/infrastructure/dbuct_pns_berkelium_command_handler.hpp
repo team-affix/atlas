@@ -47,7 +47,7 @@ struct dbuct_pns_berkelium_command_handler {
         uint32_t seed,
         double exploration_constant,
         double grant_k,
-        double usual_goal_probability,
+        pns_goal_chooser_weights goal_chooser_weights,
         const std::vector<std::string>& guide_paths,
         const std::vector<std::string>& function_paths,
         size_t sim_progress_interval);

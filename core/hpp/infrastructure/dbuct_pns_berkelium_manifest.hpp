@@ -88,6 +88,7 @@
 #include "infrastructure/pns_goal_nogood_eliminations.hpp"
 #include "infrastructure/pns_goal_statistics_frame_hub.hpp"
 #include "infrastructure/pns_head_elimination_counting_deactivator.hpp"
+#include "infrastructure/pns_guided_goal_try_chooser.hpp"
 #include "infrastructure/pns_head_elimination_counts.hpp"
 #include "infrastructure/pns_lineage_pinning_path_interner.hpp"
 #include "infrastructure/pns_lineage_pool.hpp"
@@ -97,7 +98,6 @@
 #include "infrastructure/pns_nogood_store.hpp"
 #include "infrastructure/pns_overlay_bind_map.hpp"
 #include "infrastructure/pns_owner_recording_binder.hpp"
-#include "infrastructure/pns_nondeterministic_goal_chooser.hpp"
 #include "infrastructure/pns_path_advancer.hpp"
 #include "infrastructure/pns_path_cursor.hpp"
 #include "infrastructure/pns_path_decisions_collector.hpp"
@@ -119,9 +119,12 @@
 #include "infrastructure/pns_survivor_counting_linker.hpp"
 #include "infrastructure/pns_turn_records.hpp"
 #include "infrastructure/pns_turn_taker.hpp"
-#include "infrastructure/pns_unit_first_goal_chooser.hpp"
+#include "infrastructure/pns_turn_goal_try_chooser.hpp"
+#include "infrastructure/pns_unit_goal_try_chooser.hpp"
+#include "infrastructure/pns_weighted_goal_chooser.hpp"
 #include "infrastructure/uniform_fraction_sample.hpp"
 #include "infrastructure/uniform_index_sample.hpp"
+#include "value_objects/pns_goal_chooser_weights.hpp"
 #include "infrastructure/pns_unit_goal_queue.hpp"
 
 #include "infrastructure/dbuct_pns_gallium_reward.hpp"
@@ -279,8 +282,10 @@ struct dbuct_pns_berkelium_manifest {
                                                    frame_bump_allocator, pattern_variable_binder_t,
                                                    function_evaluator_t, guide_bind_map_t, frame_bump_allocator>;
     using guided_goal_lister_t     = guided_goal_lister<pns_active_goals, guide_store, guide_matcher_t>;
-    using goal_chooser_t    = pns_constrained_goal_chooser<guided_goal_lister_t, pns_head_elimination_counts,
-                                                           shared_degree_finder_t>;
+    using guided_turn_goal_chooser_t = pns_constrained_goal_chooser<guided_goal_lister_t, pns_head_elimination_counts,
+                                                                    shared_degree_finder_t>;
+    using heuristic_turn_goal_chooser_t = pns_constrained_goal_chooser<pns_active_goals, pns_head_elimination_counts,
+                                                                       shared_degree_finder_t>;
     using nogood_child_finder_t = pns_nogood_child_finder<goal_candidate_rules_t, pns_lineage_pool, pns_path_cursor,
                                                           pns_path_pool, pns_nogood_store>;
     using nogood_filter_t   = pns_nogood_filter<nogood_child_finder_t, mhu_t, candidate_deactivator_t,
@@ -293,12 +298,15 @@ struct dbuct_pns_berkelium_manifest {
     using goal_index_sample_t = uniform_index_sample<std::mt19937>;
     using goal_fraction_sample_t = uniform_fraction_sample<std::mt19937>;
     using random_turn_goal_chooser_t = pns_random_turn_goal_chooser<pns_active_goals, goal_index_sample_t>;
-    using nondeterministic_goal_chooser_t = pns_nondeterministic_goal_chooser<
-        goal_fraction_sample_t, goal_chooser_t, random_turn_goal_chooser_t>;
-    using unit_first_goal_chooser_t = pns_unit_first_goal_chooser<unit_goal_popper_t,
-                                                                  nondeterministic_goal_chooser_t>;
+    using unit_goal_chooser_t = pns_unit_goal_try_chooser<unit_goal_popper_t>;
+    using guided_goal_chooser_t = pns_guided_goal_try_chooser<guided_goal_lister_t, guided_turn_goal_chooser_t>;
+    using heuristic_goal_chooser_t = pns_turn_goal_try_chooser<heuristic_turn_goal_chooser_t>;
+    using random_goal_chooser_t = pns_turn_goal_try_chooser<random_turn_goal_chooser_t>;
+    using weighted_goal_chooser_t = pns_weighted_goal_chooser<goal_fraction_sample_t, unit_goal_chooser_t,
+                                                              guided_goal_chooser_t, heuristic_goal_chooser_t,
+                                                              random_goal_chooser_t>;
     using cached_goal_chooser_t = pns_cached_goal_chooser<pns_path_cursor, pns_goal_choice_cache,
-                                                          unit_first_goal_chooser_t, pns_goal_choice_cache>;
+                                                          weighted_goal_chooser_t, pns_goal_choice_cache>;
     using turn_taker_t      = pns_turn_taker<nogood_filter_t, conflict_goal_recorder_t, statistics_hub_t,
                                              goal_candidate_rules_t, pns_lineage_pool, rule_chooser_t, path_advancer_t,
                                              pns_decision_counter, solver_frame_depth_tracker, pns_decision_counter,
@@ -329,7 +337,7 @@ struct dbuct_pns_berkelium_manifest {
         uint32_t random_seed,
         double exploration_constant,
         double grant_k,
-        double usual_goal_probability,
+        pns_goal_chooser_weights goal_chooser_weights,
         const guide_store& guides_in_order,
         const function_store& functions);
 
@@ -433,14 +441,18 @@ struct dbuct_pns_berkelium_manifest {
     function_evaluator_t           function_evaluator_;
     guide_matcher_t                guide_matcher_;
     guided_goal_lister_t           guided_goal_lister_;
-    goal_chooser_t                 goal_chooser_;
+    guided_turn_goal_chooser_t     guided_turn_goal_chooser_;
+    heuristic_turn_goal_chooser_t  heuristic_turn_goal_chooser_;
     unit_goal_popper_t             unit_goal_popper_;
     std::mt19937                   goal_rng_;
     goal_index_sample_t            goal_index_sample_;
     goal_fraction_sample_t         goal_fraction_sample_;
     random_turn_goal_chooser_t     random_turn_goal_chooser_;
-    nondeterministic_goal_chooser_t nondeterministic_goal_chooser_;
-    unit_first_goal_chooser_t      unit_first_goal_chooser_;
+    unit_goal_chooser_t            unit_goal_chooser_;
+    guided_goal_chooser_t          guided_goal_chooser_;
+    heuristic_goal_chooser_t       heuristic_goal_chooser_;
+    random_goal_chooser_t          random_goal_chooser_;
+    weighted_goal_chooser_t        weighted_goal_chooser_;
     cached_goal_chooser_t          cached_goal_chooser_;
     turn_taker_t                   turn_taker_;
     reason_recorder_t              reason_recorder_;
