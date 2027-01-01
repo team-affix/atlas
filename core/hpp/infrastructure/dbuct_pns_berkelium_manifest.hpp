@@ -98,7 +98,7 @@
 #include "infrastructure/pns_nogood_store.hpp"
 #include "infrastructure/pns_overlay_bind_map.hpp"
 #include "infrastructure/pns_owner_recording_binder.hpp"
-#include "infrastructure/pns_oldest_unit_goal_finder.hpp"
+#include "infrastructure/pns_active_unit_goal_peeker.hpp"
 #include "infrastructure/pns_path_advancer.hpp"
 #include "infrastructure/pns_path_cursor.hpp"
 #include "infrastructure/pns_path_decisions_collector.hpp"
@@ -295,11 +295,11 @@ struct dbuct_pns_berkelium_manifest {
     using path_advancer_t   = pns_path_advancer<pns_path_cursor, pns_path_pool, pinning_interner_t,
                                                 pns_frontier_budget, pns_path_cursor>;
     using rule_chooser_t    = dbuct_pns_rule_chooser<typename dbuct_t::chooser_t>;
-    using unit_goal_finder_t = pns_oldest_unit_goal_finder<unit_goals_t, unit_goals_t, pns_active_goals>;
+    using unit_goal_peeker_t = pns_active_unit_goal_peeker<unit_goals_t, unit_goals_t, pns_active_goals>;
     using goal_index_sample_t = uniform_index_sample<std::mt19937>;
     using goal_fraction_sample_t = uniform_fraction_sample<std::mt19937>;
     using random_turn_goal_chooser_t = pns_random_turn_goal_chooser<pns_active_goals, goal_index_sample_t>;
-    using unit_goal_chooser_t = pns_unit_goal_chooser<unit_goal_finder_t>;
+    using unit_goal_chooser_t = pns_unit_goal_chooser<unit_goal_peeker_t>;
     using guided_goal_chooser_t = pns_guided_goal_chooser<guided_goal_lister_t, pns_goal_shortlist,
                                                           guided_turn_goal_chooser_t>;
     using heuristic_goal_chooser_t = pns_turn_goal_chooser<heuristic_turn_goal_chooser_t>;
@@ -446,7 +446,7 @@ struct dbuct_pns_berkelium_manifest {
     pns_goal_shortlist             guided_goal_shortlist_;
     guided_turn_goal_chooser_t     guided_turn_goal_chooser_;
     heuristic_turn_goal_chooser_t  heuristic_turn_goal_chooser_;
-    unit_goal_finder_t             unit_goal_finder_;
+    unit_goal_peeker_t             unit_goal_peeker_;
     std::mt19937                   goal_rng_;
     goal_index_sample_t            goal_index_sample_;
     goal_fraction_sample_t         goal_fraction_sample_;

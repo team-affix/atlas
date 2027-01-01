@@ -429,7 +429,7 @@ may have no goal to give: no unit goal is pending, or no guide matches. Then one
 a goal, in proportion to their weights. The weights are flat: they are not nested one inside the other, and need not
 sum to one. A way of weight zero is never picked that way; its goal is taken, the first such in the order above, only
 when no way with a weight gave a goal, so weights of 1, 0, 0, 0 give the strict order unit goal, guides, heuristic. A
-pending unit goal that is not picked stays pending (`pns_oldest_unit_goal_finder` finds it without taking it out).
+pending unit goal that is not picked stays pending (`pns_active_unit_goal_peeker` gives it without taking it out).
 
 The weights are `--unit-goal-weight`, `--guided-goal-weight`, `--heuristic-goal-weight` and `--random-goal-weight`.
 A goal taken by any way but the first takes a turn, even if it is a pending unit goal.

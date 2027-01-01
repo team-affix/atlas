@@ -16,7 +16,7 @@ struct pns_unit_goal_queue {
     pns_unit_goal_queue();
     void push(const goal_lineage* gl);
     std::optional<const goal_lineage*> pop();
-    std::optional<const goal_lineage*> find_oldest() const;
+    std::optional<const goal_lineage*> peek() const;
 
     void push_frame();
     void pop_frame();
