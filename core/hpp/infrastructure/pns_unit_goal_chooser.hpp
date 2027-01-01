@@ -5,26 +5,27 @@
 #include "value_objects/lineage.hpp"
 #include "value_objects/pns_goal_choice.hpp"
 
-// Chooses the oldest pending unit goal, resolved as a unit goal. Chooses nothing when no unit goal is pending.
-template<typename IPopUnitGoal>
+// Chooses the pending unit goal the injected finder finds, resolved as a unit goal. Chooses nothing when it finds
+// none.
+template<typename IFindUnitGoal>
 struct pns_unit_goal_chooser {
-    pns_unit_goal_chooser(IPopUnitGoal& pop_unit_goal);
+    pns_unit_goal_chooser(IFindUnitGoal& find_unit_goal);
     std::optional<pns_goal_choice> choose_goal();
 
 private:
-    IPopUnitGoal& pop_unit_goal_;
+    IFindUnitGoal& find_unit_goal_;
 };
 
-#define PNS_UNIT_GOAL_CHOOSER_TEMPLATE template<typename IPopUnitGoal>
-#define PNS_UNIT_GOAL_CHOOSER          pns_unit_goal_chooser<IPopUnitGoal>
+#define PNS_UNIT_GOAL_CHOOSER_TEMPLATE template<typename IFindUnitGoal>
+#define PNS_UNIT_GOAL_CHOOSER          pns_unit_goal_chooser<IFindUnitGoal>
 
 PNS_UNIT_GOAL_CHOOSER_TEMPLATE
-PNS_UNIT_GOAL_CHOOSER::pns_unit_goal_chooser(IPopUnitGoal& pop_unit_goal)
-    : pop_unit_goal_(pop_unit_goal) {}
+PNS_UNIT_GOAL_CHOOSER::pns_unit_goal_chooser(IFindUnitGoal& find_unit_goal)
+    : find_unit_goal_(find_unit_goal) {}
 
 PNS_UNIT_GOAL_CHOOSER_TEMPLATE
 std::optional<pns_goal_choice> PNS_UNIT_GOAL_CHOOSER::choose_goal() {
-    const std::optional<const goal_lineage*> unit_goal = pop_unit_goal_.pop();
+    const std::optional<const goal_lineage*> unit_goal = find_unit_goal_.find_unit_goal();
     if (!unit_goal.has_value())
         return std::nullopt;
     return pns_goal_choice{.goal = unit_goal.value(), .unit = true};

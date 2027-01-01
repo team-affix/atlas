@@ -424,12 +424,12 @@ of `.chc` files (`CHC.g4`, rule `guides`).
 - the heuristic's goal, the most constrained of all the goals (`pns_constrained_goal_chooser`), 0.04;
 - any active goal at random, each equally likely (`pns_random_turn_goal_chooser`), 0.01.
 
-`pns_weighted_goal_chooser` picks one way at random in proportion to the weights. A way is asked for a goal only once
-it is picked, so the guides are not asked when another way is picked first. A way that has no goal to give (no unit
-goal is pending, or no guide matches) is set aside, and one of the rest is picked in proportion to their weights,
-until one gives a goal. The weights are flat: they are not nested one inside the other, and need not sum to one. A way
-of weight zero is never picked; it is asked, in the order above, only when every way with a weight gave nothing, so
-weights of 1, 0, 0, 0 give the strict order unit goal, guides, heuristic.
+`pns_weighted_goal_chooser` first asks all four ways for their goal, at every path whose goal is not yet cached. A way
+may have no goal to give: no unit goal is pending, or no guide matches. Then one sample picks among the ways that gave
+a goal, in proportion to their weights. The weights are flat: they are not nested one inside the other, and need not
+sum to one. A way of weight zero is never picked that way; its goal is taken, the first such in the order above, only
+when no way with a weight gave a goal, so weights of 1, 0, 0, 0 give the strict order unit goal, guides, heuristic. A
+pending unit goal that is not picked stays pending (`pns_oldest_unit_goal_finder` finds it without taking it out).
 
 The weights are `--unit-goal-weight`, `--guided-goal-weight`, `--heuristic-goal-weight` and `--random-goal-weight`.
 A goal taken by any way but the first takes a turn, even if it is a pending unit goal.

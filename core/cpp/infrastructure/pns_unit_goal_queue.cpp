@@ -16,6 +16,12 @@ std::optional<const goal_lineage*> pns_unit_goal_queue::pop() {
     return gl;
 }
 
+std::optional<const goal_lineage*> pns_unit_goal_queue::find_oldest() const {
+    if (queue_.empty())
+        return std::nullopt;
+    return queue_.front();
+}
+
 void pns_unit_goal_queue::push_frame() { frame_stack_.push(frame{}); }
 
 void pns_unit_goal_queue::pop_frame() {

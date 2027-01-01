@@ -87,3 +87,17 @@ TEST_F(PnsUnitGoalQueueTest, FramesAreUndoneOneAtATime) {
     goals.pop_frame();
     EXPECT_EQ(goals.pop(), std::nullopt);
 }
+
+TEST_F(PnsUnitGoalQueueTest, AnEmptyQueueHasNoOldestGoal) {
+    EXPECT_FALSE(goals.find_oldest().has_value());
+}
+
+TEST_F(PnsUnitGoalQueueTest, TheOldestGoalIsFoundWithoutBeingTakenOut) {
+    goals.push_frame();
+    goals.push(&gl0);
+    goals.push(&gl1);
+    EXPECT_EQ(goals.find_oldest(), &gl0);
+    EXPECT_EQ(goals.find_oldest(), &gl0);
+    EXPECT_EQ(goals.pop(), &gl0);
+    EXPECT_EQ(goals.find_oldest(), &gl1);
+}
