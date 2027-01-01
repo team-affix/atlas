@@ -419,6 +419,14 @@ of `.chc` files (`CHC.g4`, rule `guides`).
 constrained of all the goals does. Guides are asked only on a miss in the goal choice cache, so the goal at a path stays
 fixed.
 
+That is the usual choice, and it is made with probability `--usual-goal-probability` (0.8 unless given). The rest of
+the time any active goal, a pending unit goal included, takes its turn, each equally likely
+(`pns_nondeterministic_goal_chooser` over `pns_unit_first_goal_chooser` and `pns_random_turn_goal_chooser`). This is
+so that no goal waits forever: a chain of unit goals without end, or a guide that names a goal which gives itself
+again without end, would otherwise keep a goal that ends the search from ever being taken. The pick is made under the
+goal choice cache like any other, once per path. A probability of 1 never picks at random. Unit goals wait in a queue
+and are taken oldest first (`pns_unit_goal_queue`).
+
 **When a guide matches** (`guide_matcher`, `pattern_matcher`, `identical_expr_checker`).
 
 - Matching is one way and under the current bindings: only the guide's variables are filled in. `add(suc(X), Y, Z)` does

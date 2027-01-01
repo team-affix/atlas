@@ -12,6 +12,7 @@ dbuct_pns_berkelium_command_handler::dbuct_pns_berkelium_command_handler(
     uint32_t seed,
     double exploration_constant,
     double grant_k,
+    double usual_goal_probability,
     const std::vector<std::string>& guide_paths,
     const std::vector<std::string>& function_paths,
     size_t sim_progress_interval)
@@ -62,7 +63,7 @@ dbuct_pns_berkelium_command_handler::dbuct_pns_berkelium_command_handler(
 
     runtime_.emplace(
         database_, initial_goals_, initial_frame_offset, frontier_budget, seed, exploration_constant, grant_k,
-        guides_, functions_);
+        usual_goal_probability, guides_, functions_);
     print_progress_.set_runtime(runtime_.value());
 }
 

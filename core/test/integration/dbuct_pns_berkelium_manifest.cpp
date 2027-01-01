@@ -37,6 +37,8 @@ struct DbuctPnsBerkeliumManifestIntegrationTest : public ::testing::Test {
     static constexpr double k_exploration_constant = 1.414;
     static constexpr double k_grant_k = 0.1;
     static constexpr size_t k_tick_cap = 20000;
+    // The goal the guides and the heuristic name is always the one taken, never a goal picked at random.
+    static constexpr double k_always_usual = 1.0;
 
     template<typename Runtime>
     solve_record run(Runtime& runtime, uint32_t var_count, size_t max_ticks) {
@@ -57,9 +59,21 @@ struct DbuctPnsBerkeliumManifestIntegrationTest : public ::testing::Test {
     }
 
     dbuct_pns_berkelium_runtime make_berkelium(uint32_t initial_var_count, uint32_t seed) {
+        return make_berkelium_picking(initial_var_count, seed,
+                                      dbuct_pns_berkelium_runtime::k_default_usual_goal_probability);
+    }
+
+    dbuct_pns_berkelium_runtime make_berkelium_picking(uint32_t initial_var_count, uint32_t seed,
+                                                       double usual_goal_probability) {
         return dbuct_pns_berkelium_runtime{
             database, initial_goals, initial_var_count, k_budget, seed, k_exploration_constant, k_grant_k,
-            guides_in_order, functions};
+            usual_goal_probability, guides_in_order, functions};
+    }
+
+    void push_small() {
+        database.push(rule{fun("eq", {var(0), var(0)}), {}, 0});
+        database.push(rule{fun("small", {var(0)}), {fun("lt", {var(0), peano(3)})}, 0});
+        database.push(rule{fun("small", {var(0)}), {fun("eq", {var(0), peano(0)})}, 0});
     }
 
     // Under several seeds, the guides leave Gallium's answers unchanged: each found once, and then a refutation.
@@ -207,7 +221,7 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, TheGoalAGuideNamesIsTheOneDecid
         guide_store one_guide;
         one_guide.push({.goal = fun(named, {var(0)}), .companions = {}, .guard = {}, .var_count = 1});
         dbuct_pns_berkelium_runtime berkelium{two_goals, goals, 1, k_budget, 1, k_exploration_constant, k_grant_k,
-                                              one_guide, functions};
+                                              k_always_usual, one_guide, functions};
         size_t decision_count = 0;
         while (berkelium.next()) {
             if (!berkelium.solved())
@@ -270,7 +284,7 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AGuardDecidesWhetherItsGuideApp
                          .var_count = 1});
         two_guides.push({.goal = fun("second", {var(0)}), .companions = {}, .guard = {}, .var_count = 1});
         dbuct_pns_berkelium_runtime berkelium{two_goals, goals, 1, k_budget, 1, k_exploration_constant, k_grant_k,
-                                              two_guides, functions};
+                                              k_always_usual, two_guides, functions};
         size_t decision_count = 0;
         while (berkelium.next()) {
             if (!berkelium.solved())
@@ -320,7 +334,7 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AnotherGoalIsTriedForACompanion
                             .var_count = 3});
         tagged_guides.push({.goal = fun("second", {var(0)}), .companions = {}, .guard = {}, .var_count = 1});
         dbuct_pns_berkelium_runtime berkelium{tagged, goals, 1, k_budget, 1, k_exploration_constant, k_grant_k,
-                                              tagged_guides, functions};
+                                              k_always_usual, tagged_guides, functions};
         size_t decision_count = 0;
         while (berkelium.next()) {
             if (!berkelium.solved())
@@ -394,9 +408,7 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, FactorsAreFoundAndTheSearchRuns
 // The search is not asked to run out here: it is meant to find every model, not to refute every goal without one.
 TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AnEndlessChainOfForcedGoalsHidesNoModel) {
     push_arithmetic();
-    database.push(rule{fun("eq", {var(0), var(0)}), {}, 0});
-    database.push(rule{fun("small", {var(0)}), {fun("lt", {var(0), peano(3)})}, 0});
-    database.push(rule{fun("small", {var(0)}), {fun("eq", {var(0), peano(0)})}, 0});
+    push_small();
     initial_goals.push(fun("lt", {var(1), peano(2)}));
     initial_goals.push(fun("small", {var(0)}));
     initial_goals.push(fun("mul", {var(0), var(1), peano(2)}));
@@ -407,4 +419,41 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AnEndlessChainOfForcedGoalsHide
         EXPECT_TRUE(found.contains({peano(2), peano(1)})) << "seed " << seed;
         EXPECT_EQ(got.solutions.size(), 1) << "seed " << seed;
     }
+}
+
+// small(A) bounds A, but two rules fit it whatever A is, so it is never a forced goal, and mul(A, 0, 2) is an endless
+// chain of forced goals. Now and then a goal is picked at random in place of the forced one, so small(A) gets its
+// turn and the search runs out.
+TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AGoalPickedAtRandomEndsAnEndlessChainOfForcedGoals) {
+    push_arithmetic();
+    push_small();
+    initial_goals.push(fun("small", {var(0)}));
+    initial_goals.push(fun("mul", {var(0), peano(0), peano(2)}));
+    expect_models_then_refutation(1, 0, 2000);
+}
+
+// The same search with no goal ever picked at random: the forced chain is followed every time.
+TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, WithNoGoalPickedAtRandomAnEndlessChainOfForcedGoalsGoesOn) {
+    push_arithmetic();
+    push_small();
+    initial_goals.push(fun("small", {var(0)}));
+    initial_goals.push(fun("mul", {var(0), peano(0), peano(2)}));
+    dbuct_pns_berkelium_runtime berkelium = make_berkelium_picking(1, 0, k_always_usual);
+    const solve_record got = run(berkelium, 1, 200);
+    EXPECT_FALSE(got.refuted);
+    EXPECT_TRUE(got.solutions.empty());
+}
+
+// big(A), small(A) has no model. The guide always names nat(A), which gives itself again without end. A goal picked
+// at random in place of the guide's lets big and small be taken, and the search runs out.
+TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AGoalPickedAtRandomEndsAGuidesEndlessGoal) {
+    push_arithmetic();
+    push_small();
+    database.push(rule{fun("big", {var(0)}), {fun("lt", {peano(3), var(0)})}, 0});
+    database.push(rule{fun("big", {var(0)}), {fun("eq", {var(0), peano(5)})}, 0});
+    initial_goals.push(fun("nat", {var(0)}));
+    initial_goals.push(fun("big", {var(0)}));
+    initial_goals.push(fun("small", {var(0)}));
+    guides_in_order.push({.goal = fun("nat", {var(0)}), .companions = {}, .guard = {}, .var_count = 1});
+    expect_models_then_refutation(1, 0, 2000);
 }

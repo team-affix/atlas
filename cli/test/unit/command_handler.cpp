@@ -362,13 +362,15 @@ void construct_handler(const std::string& file, const std::string& goal, size_t 
         case cli_solver_kind::dbuct_pns_berkelium:
             dbuct_pns_berkelium_command_handler(
                 file, goal, max_res, CommandHandlerParamTest::kSeed,
-                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, {}, {},
+                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK,
+                dbuct_pns_berkelium_runtime::k_default_usual_goal_probability, {}, {},
                 CommandHandlerParamTest::kSimProgressInterval);
             break;
         case cli_solver_kind::dbuct_pns_berkelium_guided:
             dbuct_pns_berkelium_command_handler(
                 file, goal, max_res, CommandHandlerParamTest::kSeed,
-                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, kGuides, kFunctions,
+                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK,
+                dbuct_pns_berkelium_runtime::k_default_usual_goal_probability, kGuides, kFunctions,
                 CommandHandlerParamTest::kSimProgressInterval);
             break;
     }
@@ -571,13 +573,15 @@ std::string run_handler_capture(
         case cli_solver_kind::dbuct_pns_berkelium:
             dbuct_pns_berkelium_command_handler(
                 file, goal, max_resolutions, CommandHandlerParamTest::kSeed,
-                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, {}, {},
+                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK,
+                dbuct_pns_berkelium_runtime::k_default_usual_goal_probability, {}, {},
                 CommandHandlerParamTest::kSimProgressInterval)();
             break;
         case cli_solver_kind::dbuct_pns_berkelium_guided:
             dbuct_pns_berkelium_command_handler(
                 file, goal, max_resolutions, CommandHandlerParamTest::kSeed,
-                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK, kGuides, kFunctions,
+                CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK,
+                dbuct_pns_berkelium_runtime::k_default_usual_goal_probability, kGuides, kFunctions,
                 CommandHandlerParamTest::kSimProgressInterval)();
             break;
     }
@@ -754,7 +758,9 @@ TEST(BerkeliumCommandHandlerTest, AMissingGuideThrowsOnConstruction) {
         dbuct_pns_berkelium_command_handler(
             "cli/examples/arithmetic/db.chc", "nat(X)", CommandHandlerParamTest::kMaxResolutions,
             CommandHandlerParamTest::kSeed, CommandHandlerParamTest::kExplorationConstant,
-            CommandHandlerParamTest::kGrantK, std::vector<std::string>{"cli/examples/arithmetic/missing.guide"},
+            CommandHandlerParamTest::kGrantK,
+                dbuct_pns_berkelium_runtime::k_default_usual_goal_probability,
+            std::vector<std::string>{"cli/examples/arithmetic/missing.guide"},
             std::vector<std::string>{},
             CommandHandlerParamTest::kSimProgressInterval),
         std::runtime_error);
@@ -765,7 +771,8 @@ TEST(BerkeliumCommandHandlerTest, AMissingFunctionFileThrowsOnConstruction) {
         dbuct_pns_berkelium_command_handler(
             "cli/examples/arithmetic/db.chc", "nat(X)", CommandHandlerParamTest::kMaxResolutions,
             CommandHandlerParamTest::kSeed, CommandHandlerParamTest::kExplorationConstant,
-            CommandHandlerParamTest::kGrantK, std::vector<std::string>{},
+            CommandHandlerParamTest::kGrantK,
+                dbuct_pns_berkelium_runtime::k_default_usual_goal_probability, std::vector<std::string>{},
             std::vector<std::string>{"cli/examples/arithmetic/missing.fn"},
             CommandHandlerParamTest::kSimProgressInterval),
         std::runtime_error);
@@ -776,7 +783,8 @@ TEST(BerkeliumCommandHandlerTest, AGuideFileIsNoFunctionFile) {
         dbuct_pns_berkelium_command_handler(
             "cli/examples/arithmetic/db.chc", "nat(X)", CommandHandlerParamTest::kMaxResolutions,
             CommandHandlerParamTest::kSeed, CommandHandlerParamTest::kExplorationConstant,
-            CommandHandlerParamTest::kGrantK, std::vector<std::string>{},
+            CommandHandlerParamTest::kGrantK,
+                dbuct_pns_berkelium_runtime::k_default_usual_goal_probability, std::vector<std::string>{},
             std::vector<std::string>{"cli/examples/arithmetic/arithmetic.guide"},
             CommandHandlerParamTest::kSimProgressInterval),
         std::runtime_error);
@@ -794,6 +802,7 @@ TEST(BerkeliumCommandHandlerTest, GuardedGuidesFindEveryAnswerAndThenRefute) {
         "cli/examples/arithmetic/db.chc", "lt(X, " + seven + "), lt(Y, " + seven + "), mul(X, Y, " + six + ")",
         CommandHandlerParamTest::kMaxResolutions, CommandHandlerParamTest::kSeed,
         CommandHandlerParamTest::kExplorationConstant, CommandHandlerParamTest::kGrantK,
+                dbuct_pns_berkelium_runtime::k_default_usual_goal_probability,
         std::vector<std::string>{"cli/examples/arithmetic/guarded.guide"}, kFunctions,
         CommandHandlerParamTest::kSimProgressInterval)();
     std::cout.rdbuf(old_out);

@@ -10,10 +10,11 @@ dbuct_pns_berkelium_runtime::dbuct_pns_berkelium_runtime(
     uint32_t random_seed,
     double exploration_constant,
     double grant_k,
+    double usual_goal_probability,
     const guide_store& guides_in_order,
     const function_store& functions)
     : manifest_(database, goals, initial_frame_offset, frontier_budget, random_seed, exploration_constant, grant_k,
-                guides_in_order, functions) {}
+                usual_goal_probability, guides_in_order, functions) {}
 
 bool dbuct_pns_berkelium_runtime::next() {
     return manifest_.driver_.next();
