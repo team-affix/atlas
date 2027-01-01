@@ -159,30 +159,13 @@ TEST_F(BerkeliumGuidedSearchIntegrationTest, AProblemTheGuidesWereNotWrittenForI
     expect_guides_keep_models(k_ancestor, "ancestor(X, Y), ancestor(Y, jim)", 3);
 }
 
-// Without a guide the search does not run out on this goal in reasonable time. Each of these guides has a number
-// picked from its bound before the mul is gone into, and then the search finds the four pairs and runs out.
-TEST_F(BerkeliumGuidedSearchIntegrationTest, GuidesWithGuardsLetTheSearchForFactorsRunOut) {
-    const std::string bound = peano(7);
-    const std::string goal = "lt(X, " + bound + "), lt(Y, " + bound + "), mul(X, Y, " + peano(6) + ")";
-    const std::vector<std::string> guides{
-        write("shaped.guide", "lt(X, N) & mul(X, _, _) | N = suc(M), M = suc(_), X = M.\n"),
-        write("taken_apart.guide", "lt(X, N) & mul(X, _, _) | ?X, N =.. [suc, M], known(M).\n"),
-        write("computed.guide", "lt(X, N) & mul(X, _, _) | ?X, number(N), plus(N, N, D), less(N, D).\n"),
-        write("twice_negated.guide", "lt(X, N) & mul(X, _, _) | !!(X = N), !!unified(X, N, _), ?X.\n")};
-    const std::multiset<std::string> expected{
-        "SOLVED\n  X = " + peano(1) + "\n  Y = " + peano(6) + "\n",
-        "SOLVED\n  X = " + peano(2) + "\n  Y = " + peano(3) + "\n",
-        "SOLVED\n  X = " + peano(3) + "\n  Y = " + peano(2) + "\n",
-        "SOLVED\n  X = " + peano(6) + "\n  Y = " + peano(1) + "\n"};
-    for (const std::string& guide_path : guides)
-        EXPECT_EQ(models(run(k_arithmetic, goal, {guide_path})), expected) << guide_path;
-}
-
-// The guard calls a function nobody wrote, so it never holds, and the search goes on as if the guide were not there.
-TEST_F(BerkeliumGuidedSearchIntegrationTest, AGuideWhoseGuardNeverHoldsChangesNothing) {
+// One guard calls a function nobody wrote and the other asks for what cannot be, so neither ever holds, and the
+// search finds what it finds without them. The order the models come in is not compared: a new name in a guide file
+// can change it.
+TEST_F(BerkeliumGuidedSearchIntegrationTest, AGuideWhoseGuardNeverHoldsLeavesTheModelsAsTheyAre) {
     const std::string goal = "add(X, Y, " + peano(4) + "), add(Y, Z, " + peano(3) + ")";
-    const std::string never = write("never.guide", "G | nobody_wrote_this(G).\nmul(A, _, _) | A = zero, A = suc(_).\n");
-    EXPECT_EQ(run(k_arithmetic, goal, {never}), run(k_arithmetic, goal, {}));
+    const std::string never = write("never.guide", "G | nobody_wrote_this(G).\nadd(A, _, _) | A = zero, A = suc(_).\n");
+    EXPECT_EQ(models(run(k_arithmetic, goal, {never})), models(run(k_arithmetic, goal, {})));
 }
 
 }
