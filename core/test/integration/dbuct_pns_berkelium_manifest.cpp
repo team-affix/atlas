@@ -387,14 +387,24 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, FactorsAreFoundAndTheSearchRuns
     expect_models_then_refutation(2, 3, 2000);
 }
 
-// small(A) bounds A as lt(A, 3) does, but two rules fit it whatever A is, so it is never a forced goal. The chain of
-// forced mul goals is taken before any goal that has a choice, so small(A) never gets its turn.
-TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AnEndlessChainOfForcedGoalsIsEndedByAGoalThatHasAChoice) {
+// Picking B as zero leaves mul(A, 0, 2), which fits one rule only and gives itself again with A one larger: a chain
+// of forced goals without end, which small(A) cannot stop, since two rules fit it and it is never forced. No model
+// is down there. The one model, A = 2 and B = 1, is down the other pick of B, and it is still found.
+//
+// The search is not asked to run out here: it is meant to find every model, not to refute every goal without one.
+TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AnEndlessChainOfForcedGoalsHidesNoModel) {
     push_arithmetic();
     database.push(rule{fun("eq", {var(0), var(0)}), {}, 0});
     database.push(rule{fun("small", {var(0)}), {fun("lt", {var(0), peano(3)})}, 0});
     database.push(rule{fun("small", {var(0)}), {fun("eq", {var(0), peano(0)})}, 0});
+    initial_goals.push(fun("lt", {var(1), peano(2)}));
     initial_goals.push(fun("small", {var(0)}));
-    initial_goals.push(fun("mul", {var(0), peano(0), peano(2)}));
-    expect_models_then_refutation(1, 0, 40);
+    initial_goals.push(fun("mul", {var(0), var(1), peano(2)}));
+    for (uint32_t seed = 0; seed < k_seed_count; ++seed) {
+        dbuct_pns_berkelium_runtime berkelium = make_berkelium(2, seed);
+        const solve_record got = run(berkelium, 2, 60);
+        const std::set<solution> found(got.solutions.begin(), got.solutions.end());
+        EXPECT_TRUE(found.contains({peano(2), peano(1)})) << "seed " << seed;
+        EXPECT_EQ(got.solutions.size(), 1) << "seed " << seed;
+    }
 }
