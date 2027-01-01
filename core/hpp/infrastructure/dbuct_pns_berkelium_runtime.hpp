@@ -13,8 +13,8 @@
 // Berkelium's session API. next() runs one episode; after it, solved() says whether the goals were solved and
 // normalize() reads the bindings. frontier_budget is how many new path nodes one episode may make. grant_k is DBUCT's
 // visit-proportional grant coefficient (grant = 1 + k * visits; larger camps longer). usual_goal_probability is how
-// often the goal resolved next is the usual one (a pending unit goal, else the guides' and the heuristic's goal); the
-// rest of the time it is any active goal at random, so that no goal waits forever. guides_in_order say which goals
+// often, when no unit goal is pending, the goal that takes the turn is the guides' and the heuristic's; the rest of
+// the time it is any active goal at random. A pending unit goal always comes first. guides_in_order say which goals
 // to take first, the first guide foremost; with none, this is Gallium. functions are what the guides' guards call.
 // Both must outlive the runtime.
 struct dbuct_pns_berkelium_runtime {

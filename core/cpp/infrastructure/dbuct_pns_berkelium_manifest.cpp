@@ -151,14 +151,14 @@ dbuct_pns_berkelium_manifest::dbuct_pns_berkelium_manifest(
     , guided_goal_lister_(active_goals_, guides_in_order, guide_matcher_)
     , goal_chooser_(guided_goal_lister_, head_elimination_counts_, shared_degree_finder_)
     , unit_goal_popper_(unit_goals_, active_goals_)
-    , unit_first_goal_chooser_(unit_goal_popper_, goal_chooser_)
     , goal_rng_(random_seed)
     , goal_index_sample_(goal_rng_)
     , goal_fraction_sample_(goal_rng_)
     , random_turn_goal_chooser_(active_goals_, goal_index_sample_)
-    , nondeterministic_goal_chooser_(goal_fraction_sample_, unit_first_goal_chooser_, random_turn_goal_chooser_,
+    , nondeterministic_goal_chooser_(goal_fraction_sample_, goal_chooser_, random_turn_goal_chooser_,
                                      usual_goal_probability)
-    , cached_goal_chooser_(path_cursor_, goal_choice_cache_, nondeterministic_goal_chooser_, goal_choice_cache_)
+    , unit_first_goal_chooser_(unit_goal_popper_, nondeterministic_goal_chooser_)
+    , cached_goal_chooser_(path_cursor_, goal_choice_cache_, unit_first_goal_chooser_, goal_choice_cache_)
     , turn_taker_(nogood_filter_, conflict_goal_recorder_, statistics_hub_, goal_candidate_rules_,
                   lineage_pool_, rule_chooser_, path_advancer_, decision_counter_, solver_frame_depth_tracker_,
                   decision_counter_, turn_records_)

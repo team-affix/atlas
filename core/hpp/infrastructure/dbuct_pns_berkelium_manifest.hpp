@@ -290,14 +290,15 @@ struct dbuct_pns_berkelium_manifest {
                                                 pns_frontier_budget, pns_path_cursor>;
     using rule_chooser_t    = dbuct_pns_rule_chooser<typename dbuct_t::chooser_t>;
     using unit_goal_popper_t = pns_active_unit_goal_popper<unit_goals_t, pns_active_goals>;
-    using unit_first_goal_chooser_t = pns_unit_first_goal_chooser<unit_goal_popper_t, goal_chooser_t>;
     using goal_index_sample_t = uniform_index_sample<std::mt19937>;
     using goal_fraction_sample_t = uniform_fraction_sample<std::mt19937>;
     using random_turn_goal_chooser_t = pns_random_turn_goal_chooser<pns_active_goals, goal_index_sample_t>;
     using nondeterministic_goal_chooser_t = pns_nondeterministic_goal_chooser<
-        goal_fraction_sample_t, unit_first_goal_chooser_t, random_turn_goal_chooser_t>;
+        goal_fraction_sample_t, goal_chooser_t, random_turn_goal_chooser_t>;
+    using unit_first_goal_chooser_t = pns_unit_first_goal_chooser<unit_goal_popper_t,
+                                                                  nondeterministic_goal_chooser_t>;
     using cached_goal_chooser_t = pns_cached_goal_chooser<pns_path_cursor, pns_goal_choice_cache,
-                                                          nondeterministic_goal_chooser_t, pns_goal_choice_cache>;
+                                                          unit_first_goal_chooser_t, pns_goal_choice_cache>;
     using turn_taker_t      = pns_turn_taker<nogood_filter_t, conflict_goal_recorder_t, statistics_hub_t,
                                              goal_candidate_rules_t, pns_lineage_pool, rule_chooser_t, path_advancer_t,
                                              pns_decision_counter, solver_frame_depth_tracker, pns_decision_counter,
@@ -434,12 +435,12 @@ struct dbuct_pns_berkelium_manifest {
     guided_goal_lister_t           guided_goal_lister_;
     goal_chooser_t                 goal_chooser_;
     unit_goal_popper_t             unit_goal_popper_;
-    unit_first_goal_chooser_t      unit_first_goal_chooser_;
     std::mt19937                   goal_rng_;
     goal_index_sample_t            goal_index_sample_;
     goal_fraction_sample_t         goal_fraction_sample_;
     random_turn_goal_chooser_t     random_turn_goal_chooser_;
     nondeterministic_goal_chooser_t nondeterministic_goal_chooser_;
+    unit_first_goal_chooser_t      unit_first_goal_chooser_;
     cached_goal_chooser_t          cached_goal_chooser_;
     turn_taker_t                   turn_taker_;
     reason_recorder_t              reason_recorder_;

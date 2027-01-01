@@ -12,7 +12,7 @@ struct MockSampleFraction {
 };
 
 struct MockChooseGoal {
-    MOCK_METHOD(pns_goal_choice, choose_goal, ());
+    MOCK_METHOD(const goal_lineage*, choose_goal, (), (const));
 };
 
 struct PnsNondeterministicGoalChooserTest : public ::testing::Test {
@@ -21,8 +21,8 @@ struct PnsNondeterministicGoalChooserTest : public ::testing::Test {
 
     goal_lineage first_goal{.parent = nullptr, .idx = 0};
     goal_lineage second_goal{.parent = nullptr, .idx = 1};
-    pns_goal_choice first_choice{.goal = &first_goal, .unit = true};
-    pns_goal_choice second_choice{.goal = &second_goal, .unit = false};
+    const goal_lineage* first_choice = &first_goal;
+    const goal_lineage* second_choice = &second_goal;
     StrictMock<MockSampleFraction> sampler;
     StrictMock<MockChooseGoal> first;
     StrictMock<MockChooseGoal> second;

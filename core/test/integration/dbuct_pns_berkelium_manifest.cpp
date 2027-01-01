@@ -414,34 +414,13 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AnEndlessChainOfForcedGoalsHide
     initial_goals.push(fun("mul", {var(0), var(1), peano(2)}));
     for (uint32_t seed = 0; seed < k_seed_count; ++seed) {
         dbuct_pns_berkelium_runtime berkelium = make_berkelium(2, seed);
-        const solve_record got = run(berkelium, 2, 60);
-        const std::set<solution> found(got.solutions.begin(), got.solutions.end());
-        EXPECT_TRUE(found.contains({peano(2), peano(1)})) << "seed " << seed;
-        EXPECT_EQ(got.solutions.size(), 1) << "seed " << seed;
+        size_t tick = 0;
+        while (tick < 400 && berkelium.next() && !berkelium.solved())
+            ++tick;
+        ASSERT_TRUE(berkelium.solved()) << "seed " << seed;
+        EXPECT_EQ(pool.import(berkelium.normalize(framed_expr{var(0), 0})), peano(2)) << "seed " << seed;
+        EXPECT_EQ(pool.import(berkelium.normalize(framed_expr{var(1), 0})), peano(1)) << "seed " << seed;
     }
-}
-
-// small(A) bounds A, but two rules fit it whatever A is, so it is never a forced goal, and mul(A, 0, 2) is an endless
-// chain of forced goals. Now and then a goal is picked at random in place of the forced one, so small(A) gets its
-// turn and the search runs out.
-TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AGoalPickedAtRandomEndsAnEndlessChainOfForcedGoals) {
-    push_arithmetic();
-    push_small();
-    initial_goals.push(fun("small", {var(0)}));
-    initial_goals.push(fun("mul", {var(0), peano(0), peano(2)}));
-    expect_models_then_refutation(1, 0, 2000);
-}
-
-// The same search with no goal ever picked at random: the forced chain is followed every time.
-TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, WithNoGoalPickedAtRandomAnEndlessChainOfForcedGoalsGoesOn) {
-    push_arithmetic();
-    push_small();
-    initial_goals.push(fun("small", {var(0)}));
-    initial_goals.push(fun("mul", {var(0), peano(0), peano(2)}));
-    dbuct_pns_berkelium_runtime berkelium = make_berkelium_picking(1, 0, k_always_usual);
-    const solve_record got = run(berkelium, 1, 200);
-    EXPECT_FALSE(got.refuted);
-    EXPECT_TRUE(got.solutions.empty());
 }
 
 // big(A), small(A) has no model. The guide always names nat(A), which gives itself again without end. A goal picked

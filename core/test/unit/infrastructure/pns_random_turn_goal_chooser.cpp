@@ -35,15 +35,15 @@ TEST_F(PnsRandomTurnGoalChooserTest, TheIndexIsSampledAmongAllActiveGoals) {
     chooser.choose_goal();
 }
 
-TEST_F(PnsRandomTurnGoalChooserTest, TheGoalAtTheSampledIndexTakesItsTurn) {
+TEST_F(PnsRandomTurnGoalChooserTest, TheGoalAtTheSampledIndexIsChosen) {
     EXPECT_CALL(sampler, sample_index(3)).WillOnce(Return(0)).WillOnce(Return(1)).WillOnce(Return(2));
-    EXPECT_EQ(chooser.choose_goal(), (pns_goal_choice{.goal = &goals[0], .unit = false}));
-    EXPECT_EQ(chooser.choose_goal(), (pns_goal_choice{.goal = &goals[1], .unit = false}));
-    EXPECT_EQ(chooser.choose_goal(), (pns_goal_choice{.goal = &goals[2], .unit = false}));
+    EXPECT_EQ(chooser.choose_goal(), &goals[0]);
+    EXPECT_EQ(chooser.choose_goal(), &goals[1]);
+    EXPECT_EQ(chooser.choose_goal(), &goals[2]);
 }
 
 TEST_F(PnsRandomTurnGoalChooserTest, ALoneActiveGoalIsChosen) {
     active = {&goals[1]};
     EXPECT_CALL(sampler, sample_index(1)).WillOnce(Return(0));
-    EXPECT_EQ(chooser.choose_goal(), (pns_goal_choice{.goal = &goals[1], .unit = false}));
+    EXPECT_EQ(chooser.choose_goal(), &goals[1]);
 }

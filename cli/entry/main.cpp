@@ -665,8 +665,8 @@ int main(int argc, char** argv) {
     dbuct_pns_berkelium_sub->add_option("--grant-k", dbuct_pns_berkelium_opts.grant_k,
                           "DBUCT visit-proportional grant k (grant = 1 + k * visits; larger camps longer)");
     dbuct_pns_berkelium_sub->add_option("--usual-goal-probability", dbuct_pns_berkelium_opts.usual_goal_probability,
-                          "How often the next goal is a pending unit goal, else the guides' and the heuristic's "
-                          "goal; the rest of the time it is any goal at random (1 never picks at random)")
+                          "How often, with no unit goal pending, the turn goes to the guides' and the heuristic's "
+                          "goal; the rest of the time to any goal at random (1 never picks at random)")
         ->check(CLI::Range(0.0, 1.0));
     dbuct_pns_berkelium_sub->add_option("--guide", dbuct_pns_berkelium_opts.guide_paths,
                           "Guide file to use; repeat it for more, asked in the order given (default: none)")
