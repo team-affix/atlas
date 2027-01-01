@@ -5,27 +5,26 @@
 #include "value_objects/lineage.hpp"
 #include "value_objects/pns_goal_choice.hpp"
 
-// Chooses the pending unit goal the injected peeker gives, resolved as a unit goal. Chooses nothing when it gives
-// none.
-template<typename IPeekUnitGoal>
+// Chooses the oldest unit goal, resolved as a unit goal. Chooses nothing when there is no unit goal.
+template<typename IFindOldestUnitGoal>
 struct pns_unit_goal_chooser {
-    pns_unit_goal_chooser(IPeekUnitGoal& peek_unit_goal);
+    pns_unit_goal_chooser(IFindOldestUnitGoal& find_oldest_unit_goal);
     std::optional<pns_goal_choice> choose_goal();
 
 private:
-    IPeekUnitGoal& peek_unit_goal_;
+    IFindOldestUnitGoal& find_oldest_unit_goal_;
 };
 
-#define PNS_UNIT_GOAL_CHOOSER_TEMPLATE template<typename IPeekUnitGoal>
-#define PNS_UNIT_GOAL_CHOOSER          pns_unit_goal_chooser<IPeekUnitGoal>
+#define PNS_UNIT_GOAL_CHOOSER_TEMPLATE template<typename IFindOldestUnitGoal>
+#define PNS_UNIT_GOAL_CHOOSER          pns_unit_goal_chooser<IFindOldestUnitGoal>
 
 PNS_UNIT_GOAL_CHOOSER_TEMPLATE
-PNS_UNIT_GOAL_CHOOSER::pns_unit_goal_chooser(IPeekUnitGoal& peek_unit_goal)
-    : peek_unit_goal_(peek_unit_goal) {}
+PNS_UNIT_GOAL_CHOOSER::pns_unit_goal_chooser(IFindOldestUnitGoal& find_oldest_unit_goal)
+    : find_oldest_unit_goal_(find_oldest_unit_goal) {}
 
 PNS_UNIT_GOAL_CHOOSER_TEMPLATE
 std::optional<pns_goal_choice> PNS_UNIT_GOAL_CHOOSER::choose_goal() {
-    const std::optional<const goal_lineage*> unit_goal = peek_unit_goal_.peek();
+    const std::optional<const goal_lineage*> unit_goal = find_oldest_unit_goal_.oldest();
     if (!unit_goal.has_value())
         return std::nullopt;
     return pns_goal_choice{.goal = unit_goal.value(), .unit = true};

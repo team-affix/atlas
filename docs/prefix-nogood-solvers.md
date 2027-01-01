@@ -417,7 +417,7 @@ of `.chc` files (`CHC.g4`, rule `guides`).
 **Which goal is taken.** There are four ways to choose the goal resolved next, each with a weight
 (`pns_goal_chooser_weights`):
 
-- the oldest pending unit goal (`pns_unit_goal_chooser` over `pns_unit_goal_queue`), 0.80;
+- the oldest unit goal (`pns_unit_goal_chooser` over `pns_unit_goal_age_index`), 0.80;
 - the guides' goal (`pns_guided_goal_chooser`): all the guide files count as one way. The first guide that matches
   any goal decides (`guided_goal_lister`); the goals it matches go on a shortlist (`pns_goal_shortlist`), and the most
   constrained of those takes the turn, 0.15;
@@ -428,8 +428,14 @@ of `.chc` files (`CHC.g4`, rule `guides`).
 may have no goal to give: no unit goal is pending, or no guide matches. Then one sample picks among the ways that gave
 a goal, in proportion to their weights. The weights are flat: they are not nested one inside the other, and need not
 sum to one. A way of weight zero is never picked that way; its goal is taken, the first such in the order above, only
-when no way with a weight gave a goal, so weights of 1, 0, 0, 0 give the strict order unit goal, guides, heuristic. A
-pending unit goal that is not picked stays pending (`pns_active_unit_goal_peeker` gives it without taking it out).
+when no way with a weight gave a goal, so weights of 1, 0, 0, 0 give the strict order unit goal, guides, heuristic.
+
+Berkelium keeps its unit goals in `pns_unit_goal_age_index`, a store and not a queue: it holds the goals that are unit
+goals right now, by how long each has been one, and `oldest()` gives the one held longest without taking it out. A
+goal leaves it when it is resolved, whichever way that is: `pns_unit_active_goal_eraser` sits where a resolved goal is
+erased from the active goals, and erases it from the index too. So a unit goal that is not picked stays one, and the
+index never holds a goal that is no longer active. The index undoes its pushes and erases when a frame is popped, and
+a goal whose erase is undone has the age it had. The other PNS solvers keep their own unit goal list.
 
 The weights are `--unit-goal-weight`, `--guided-goal-weight`, `--heuristic-goal-weight` and `--random-goal-weight`.
 A goal taken by any way but the first takes a turn, even if it is a pending unit goal.

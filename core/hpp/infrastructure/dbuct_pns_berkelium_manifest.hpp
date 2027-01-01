@@ -98,7 +98,6 @@
 #include "infrastructure/pns_nogood_store.hpp"
 #include "infrastructure/pns_overlay_bind_map.hpp"
 #include "infrastructure/pns_owner_recording_binder.hpp"
-#include "infrastructure/pns_active_unit_goal_peeker.hpp"
 #include "infrastructure/pns_path_advancer.hpp"
 #include "infrastructure/pns_path_cursor.hpp"
 #include "infrastructure/pns_path_decisions_collector.hpp"
@@ -126,7 +125,8 @@
 #include "infrastructure/uniform_fraction_sample.hpp"
 #include "infrastructure/uniform_index_sample.hpp"
 #include "value_objects/pns_goal_chooser_weights.hpp"
-#include "infrastructure/pns_unit_goal_queue.hpp"
+#include "infrastructure/pns_unit_active_goal_eraser.hpp"
+#include "infrastructure/pns_unit_goal_age_index.hpp"
 
 #include "infrastructure/dbuct_pns_gallium_reward.hpp"
 #include "infrastructure/dbuct_pns_retractor.hpp"
@@ -147,7 +147,7 @@ struct dbuct_pns_berkelium_manifest {
     using unifier_factory_t          = unifier_factory<globalizer, local_bind_map_t>;
     using goal_exprs_t               = dbuct_goal_exprs;
     using goal_candidate_rules_t     = dbuct_goal_candidate_rules;
-    using unit_goals_t               = pns_unit_goal_queue;
+    using unit_goals_t               = pns_unit_goal_age_index;
     using candidate_frame_offsets_t  = dbuct_candidate_frame_offsets;
     using chosen_goal_candidates_t   = dbuct_chosen_goal_candidates;
     using frame_bump_allocator_t     = dbuct_frame_bump_allocator;
@@ -182,8 +182,9 @@ struct dbuct_pns_berkelium_manifest {
     using solution_detector_t           = solution_detector<pns_active_goals>;
     using goal_activator_t              = goal_activator<goal_exprs_t, goal_candidate_rules_t, tracking_active_goals_t,
                                                          candidate_frame_offsets_t, get_resolution_rule_t>;
+    using unit_active_goal_eraser_t     = pns_unit_active_goal_eraser<tracking_active_goals_t, unit_goals_t>;
     using goal_deactivator_t            = goal_deactivator<goal_exprs_t, goal_candidate_rules_t,
-                                                           tracking_active_goals_t>;
+                                                           unit_active_goal_eraser_t>;
     using candidate_deactivator_t       = candidate_deactivator<candidate_frame_offsets_t, goal_candidate_rules_t>;
     using head_elimination_counting_deactivator_t = pns_head_elimination_counting_deactivator<
                                                         pns_head_elimination_counts, candidate_deactivator_t>;
@@ -295,11 +296,10 @@ struct dbuct_pns_berkelium_manifest {
     using path_advancer_t   = pns_path_advancer<pns_path_cursor, pns_path_pool, pinning_interner_t,
                                                 pns_frontier_budget, pns_path_cursor>;
     using rule_chooser_t    = dbuct_pns_rule_chooser<typename dbuct_t::chooser_t>;
-    using unit_goal_peeker_t = pns_active_unit_goal_peeker<unit_goals_t, unit_goals_t, pns_active_goals>;
     using goal_index_sample_t = uniform_index_sample<std::mt19937>;
     using goal_fraction_sample_t = uniform_fraction_sample<std::mt19937>;
     using random_turn_goal_chooser_t = pns_random_turn_goal_chooser<pns_active_goals, goal_index_sample_t>;
-    using unit_goal_chooser_t = pns_unit_goal_chooser<unit_goal_peeker_t>;
+    using unit_goal_chooser_t = pns_unit_goal_chooser<unit_goals_t>;
     using guided_goal_chooser_t = pns_guided_goal_chooser<guided_goal_lister_t, pns_goal_shortlist,
                                                           guided_turn_goal_chooser_t>;
     using heuristic_goal_chooser_t = pns_turn_goal_chooser<heuristic_turn_goal_chooser_t>;
@@ -398,6 +398,7 @@ struct dbuct_pns_berkelium_manifest {
     unit_goal_detector_t           unit_goal_detector_;
     solution_detector_t            solution_detector_;
     goal_activator_t               goal_activator_;
+    unit_active_goal_eraser_t      unit_active_goal_eraser_;
     goal_deactivator_t             goal_deactivator_;
     candidate_deactivator_t        candidate_deactivator_;
     head_elimination_counting_deactivator_t head_elimination_counting_deactivator_;
@@ -446,7 +447,6 @@ struct dbuct_pns_berkelium_manifest {
     pns_goal_shortlist             guided_goal_shortlist_;
     guided_turn_goal_chooser_t     guided_turn_goal_chooser_;
     heuristic_turn_goal_chooser_t  heuristic_turn_goal_chooser_;
-    unit_goal_peeker_t             unit_goal_peeker_;
     std::mt19937                   goal_rng_;
     goal_index_sample_t            goal_index_sample_;
     goal_fraction_sample_t         goal_fraction_sample_;
