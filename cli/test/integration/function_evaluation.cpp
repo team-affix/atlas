@@ -5,6 +5,7 @@
 // takes a functor of any name apart, commits to the first line whose guard holds, hands results back by unifying
 // its arguments, and nothing it binds reaches the search.
 
+#include <algorithm>
 #include <fstream>
 #include <map>
 #include <optional>
@@ -186,6 +187,14 @@ struct FunctionEvaluationIntegrationTest : public ::testing::Test {
         for (size_t i = 0; i < number; ++i)
             text = "suc(" + text + ")";
         return text;
+    }
+
+    // A list of numbers as the search writes it.
+    std::string peano_list(const std::vector<size_t>& numbers) {
+        std::string text = "[";
+        for (size_t index = 0; index < numbers.size(); ++index)
+            text += (index == 0 ? "" : ", ") + peano(numbers[index]);
+        return text + "]";
     }
 
     // A random expr over the search's X, Y and Z, at most that deep.
@@ -556,6 +565,113 @@ TEST_F(FunctionEvaluationIntegrationTest, PlusAndTimesAgreeWithTheNumbers) {
         EXPECT_FALSE(holds("times" + arguments + peano(left * right + 1) + ")")) << left << " * " << right;
         EXPECT_TRUE(holds("times" + arguments + "P), same(P, " + peano(left * right) + ")"));
     }
+}
+
+// A larger program: lists of numbers that are joined, turned around, counted, sorted and searched, each function built
+// on the ones before it. Every answer is checked against the same computation done here.
+TEST_F(FunctionEvaluationIntegrationTest, AProgramOverListsAgreesWithTheSameComputationDoneHere) {
+    load(R"(
+        append([], Ys, Zs) => Zs = Ys.
+        append([X | Xs], Ys, Zs) => append(Xs, Ys, Rest), Zs = [X | Rest].
+
+        reverse(Xs, Ys) => reverse_onto(Xs, [], Ys).
+        reverse_onto([], Done, Ys) => Ys = Done.
+        reverse_onto([X | Xs], Done, Ys) => reverse_onto(Xs, [X | Done], Ys).
+
+        length([], N) => N = zero.
+        length([_ | Xs], N) => length(Xs, M), N = suc(M).
+
+        total([], N) => N = zero.
+        total([X | Xs], N) => total(Xs, M), plus(X, M, N).
+
+        member(X, [X | _]).
+        member(X, [_ | Xs]) => member(X, Xs).
+
+        nth(zero, [X | _], Found) => Found = X.
+        nth(suc(N), [_ | Xs], Found) => nth(N, Xs, Found).
+
+        sort([], Sorted) => Sorted = [].
+        sort([X | Xs], Sorted) => sort(Xs, Rest), insert(X, Rest, Sorted).
+        insert(X, [], Out) => Out = [X].
+        insert(X, [Y | Ys], Out) | less(Y, X) => insert(X, Ys, Rest), Out = [Y | Rest].
+        insert(X, Ys, Out) => Out = [X | Ys].
+
+        largest([X], M) => M = X.
+        largest([X | Xs], M) => largest(Xs, L), larger(X, L, M).
+        larger(X, Y, M) | less(X, Y) => M = Y.
+        larger(X, _, M) => M = X.
+
+        without_repeats([], Out) => Out = [].
+        without_repeats([X | Xs], Out) | member(X, Xs) => without_repeats(Xs, Out).
+        without_repeats([X | Xs], Out) => without_repeats(Xs, Rest), Out = [X | Rest].
+    )");
+    std::mt19937 random(7);
+    for (size_t round = 0; round < 60; ++round) {
+        std::vector<size_t> first(random() % 7);
+        std::vector<size_t> second(random() % 4);
+        for (size_t& number : first)
+            number = random() % 6;
+        for (size_t& number : second)
+            number = random() % 6;
+        const std::string list = peano_list(first);
+
+        std::vector<size_t> joined = first;
+        joined.insert(joined.end(), second.begin(), second.end());
+        EXPECT_TRUE(holds("append(" + list + ", " + peano_list(second) + ", J), same(J, " + peano_list(joined) + ")"));
+
+        const std::vector<size_t> reversed(first.rbegin(), first.rend());
+        EXPECT_TRUE(holds("reverse(" + list + ", R), same(R, " + peano_list(reversed) + ")")) << list;
+        EXPECT_TRUE(holds("reverse(" + list + ", R), reverse(R, B), same(B, " + list + ")")) << list;
+
+        size_t sum = 0;
+        for (const size_t number : first)
+            sum += number;
+        EXPECT_TRUE(holds("length(" + list + ", " + peano(first.size()) + ")")) << list;
+        EXPECT_FALSE(holds("length(" + list + ", " + peano(first.size() + 1) + ")")) << list;
+        EXPECT_TRUE(holds("total(" + list + ", T), same(T, " + peano(sum) + ")")) << list;
+
+        std::vector<size_t> sorted = first;
+        std::sort(sorted.begin(), sorted.end());
+        EXPECT_TRUE(holds("sort(" + list + ", S), same(S, " + peano_list(sorted) + ")")) << list;
+        EXPECT_TRUE(holds("reverse(" + list + ", R), sort(R, S), same(S, " + peano_list(sorted) + ")")) << list;
+
+        const size_t asked = random() % 6;
+        const bool present = std::find(first.begin(), first.end(), asked) != first.end();
+        EXPECT_EQ(holds("member(" + peano(asked) + ", " + list + ")"), present) << asked << " in " << list;
+
+        const size_t position = random() % 7;
+        const bool inside = position < first.size();
+        EXPECT_EQ(holds("nth(" + peano(position) + ", " + list + ", _)"), inside) << position << " of " << list;
+
+        std::vector<size_t> kept;
+        for (size_t index = 0; index < first.size(); ++index) {
+            const bool repeated = std::find(first.begin() + index + 1, first.end(), first[index]) != first.end();
+            if (!repeated)
+                kept.push_back(first[index]);
+        }
+        EXPECT_TRUE(holds("without_repeats(" + list + ", K), same(K, " + peano_list(kept) + ")")) << list;
+
+        if (first.empty()) {
+            EXPECT_FALSE(holds("largest(" + list + ", _)"));
+            continue;
+        }
+        EXPECT_TRUE(holds("nth(" + peano(position % first.size()) + ", " + list + ", F), same(F, " +
+                          peano(first[position % first.size()]) + ")"));
+        EXPECT_TRUE(holds("largest(" + list + ", L), same(L, " + peano(sorted.back()) + ")")) << list;
+    }
+    EXPECT_TRUE(holds("?X, ?Y, ?Z, ?W"));
+    EXPECT_EQ(binding_log.find(var_map.at("X")), nullptr);
+}
+
+// A call that goes hundreds of calls deep, each with a frame of its own, still gives the right answer, and the frames
+// start over afterwards.
+TEST_F(FunctionEvaluationIntegrationTest, ADeepComputationGivesTheRightAnswerAndLeavesNoFrames) {
+    EXPECT_TRUE(holds("plus(" + peano(400) + ", " + peano(300) + ", S), same(S, " + peano(700) + ")"));
+    EXPECT_TRUE(holds("times(" + peano(20) + ", " + peano(20) + ", P), same(P, " + peano(400) + ")"));
+    EXPECT_FALSE(holds("times(" + peano(20) + ", " + peano(20) + ", " + peano(399) + ")"));
+    EXPECT_TRUE(holds("less(" + peano(499) + ", " + peano(500) + "), !less(" + peano(500) + ", " + peano(500) + ")"));
+    EXPECT_EQ(frames.peek(), k_first_guide_frame_offset);
+    EXPECT_EQ(bind_map.count_bindings(), 0);
 }
 
 // The guard takes frames and binds their variables all the way down the goal. Whether it holds or not, none of that
