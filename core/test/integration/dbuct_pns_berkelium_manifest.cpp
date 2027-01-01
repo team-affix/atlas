@@ -135,6 +135,30 @@ struct DbuctPnsBerkeliumManifestIntegrationTest : public ::testing::Test {
         initial_goals.push(fun("nat", {var(0)}));
     }
 
+    // nat, add, lt and mul over z and s, as in cli/examples/arithmetic/db.chc.
+    void push_arithmetic() {
+        database.push(rule{fun("nat", {peano(0)}), {}, 0});
+        database.push(rule{fun("nat", {fun("s", {var(0)})}), {fun("nat", {var(0)})}, 0});
+        database.push(rule{fun("add", {peano(0), var(0), var(0)}), {}, 0});
+        database.push(rule{fun("add", {fun("s", {var(0)}), var(1), fun("s", {var(2)})}),
+                           {fun("add", {var(0), var(1), var(2)})}, 0});
+        database.push(rule{fun("lt", {peano(0), fun("s", {var(0)})}), {fun("nat", {var(0)})}, 0});
+        database.push(rule{fun("lt", {fun("s", {var(0)}), fun("s", {var(1)})}), {fun("lt", {var(0), var(1)})}, 0});
+        database.push(rule{fun("mul", {peano(0), var(0), peano(0)}), {fun("nat", {var(0)})}, 0});
+        database.push(rule{fun("mul", {fun("s", {var(0)}), var(1), var(2)}),
+                           {fun("mul", {var(0), var(1), var(3)}), fun("add", {var(3), var(1), var(2)})}, 0});
+    }
+
+    // Each seed must find that many models and then run out, within the ticks allowed.
+    void expect_models_then_refutation(uint32_t var_count, size_t model_count, size_t max_ticks) {
+        for (uint32_t seed = 0; seed < k_seed_count; ++seed) {
+            dbuct_pns_berkelium_runtime berkelium = make_berkelium(var_count, seed);
+            const solve_record got = run(berkelium, var_count, max_ticks);
+            EXPECT_TRUE(got.refuted) << "seed " << seed;
+            EXPECT_EQ(got.solutions.size(), model_count) << "seed " << seed;
+        }
+    }
+
     test_functors functors;
     db database;
     initial_goal_exprs initial_goals;
@@ -325,4 +349,52 @@ TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AGuideThatFollowsAnEndlessGoalH
         for (size_t right = 0; right < 3; ++right)
             EXPECT_TRUE(found.contains({peano(left), peano(right)})) << left << ", " << right;
     }
+}
+
+// mul(A, 0, 2) fits one rule only, and resolving it gives mul(A1, 0, 2) with A one larger: a chain of forced goals
+// without end. lt(A, 3) is forced too once A is an s, and it is what ends the chain. Forced goals are taken oldest
+// first, so it gets its turn.
+TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AnEndlessChainOfForcedGoalsIsEndedByAForcedGoalThatWaited) {
+    push_arithmetic();
+    initial_goals.push(fun("lt", {var(0), peano(3)}));
+    initial_goals.push(fun("mul", {var(0), peano(0), peano(2)}));
+    expect_models_then_refutation(1, 0, 200);
+}
+
+TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, TheForcedGoalThatEndsAChainMayComeAfterItInTheGoals) {
+    push_arithmetic();
+    initial_goals.push(fun("mul", {var(0), peano(0), peano(2)}));
+    initial_goals.push(fun("lt", {var(0), peano(3)}));
+    expect_models_then_refutation(1, 0, 200);
+}
+
+// The guide has the bound of either number taken first, so the second number may be picked as zero before the first
+// is bounded. That used to start the endless chain above.
+TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AGuideThatTakesEitherBoundFirstStillLetsTheSearchRunOut) {
+    push_arithmetic();
+    initial_goals.push(fun("lt", {var(0), peano(4)}));
+    initial_goals.push(fun("lt", {var(1), peano(4)}));
+    initial_goals.push(fun("mul", {var(0), var(1), peano(2)}));
+    guides_in_order.push({.goal = fun("lt", {var(0), var(1)}), .companions = {}, .guard = {}, .var_count = 2});
+    expect_models_then_refutation(2, 2, 2000);
+}
+
+TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, FactorsAreFoundAndTheSearchRunsOutWithoutAGuide) {
+    push_arithmetic();
+    initial_goals.push(fun("lt", {var(0), peano(5)}));
+    initial_goals.push(fun("lt", {var(1), peano(5)}));
+    initial_goals.push(fun("mul", {var(0), var(1), peano(4)}));
+    expect_models_then_refutation(2, 3, 2000);
+}
+
+// small(A) bounds A as lt(A, 3) does, but two rules fit it whatever A is, so it is never a forced goal. The chain of
+// forced mul goals is taken before any goal that has a choice, so small(A) never gets its turn.
+TEST_F(DbuctPnsBerkeliumManifestIntegrationTest, AnEndlessChainOfForcedGoalsIsEndedByAGoalThatHasAChoice) {
+    push_arithmetic();
+    database.push(rule{fun("eq", {var(0), var(0)}), {}, 0});
+    database.push(rule{fun("small", {var(0)}), {fun("lt", {var(0), peano(3)})}, 0});
+    database.push(rule{fun("small", {var(0)}), {fun("eq", {var(0), peano(0)})}, 0});
+    initial_goals.push(fun("small", {var(0)}));
+    initial_goals.push(fun("mul", {var(0), peano(0), peano(2)}));
+    expect_models_then_refutation(1, 0, 40);
 }
